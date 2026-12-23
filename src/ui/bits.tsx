@@ -13,7 +13,7 @@ export function Pieces({ total, have, tone = 'read', cell = 7, gap = 2, fit = fa
       if (!w || !h) return
       c.width = w * r; c.height = h * r
       const x = c.getContext('2d')!; x.scale(r, r)
-      const st = getComputedStyle(c), on = st.getPropertyValue(tone === 'write' ? '--coral' : '--kelp'), off = st.getPropertyValue('--cell')
+      const st = getComputedStyle(c), on = st.getPropertyValue(tone === 'write' ? '--coral' : '--mint'), off = st.getPropertyValue('--cell')
       // With room to spare, grow the cells until the field is full.
       if (fit) while (cell < 40 && Math.floor((w + gap) / (cell + 1 + gap)) * Math.floor((h + gap) / (cell + 1 + gap)) >= total) cell++
       const step = cell + gap, cols = Math.max(1, Math.floor((w + gap) / step)), rows = Math.max(1, Math.floor((h + gap) / step)), n = Math.min(cols * rows, Math.max(total, 1))
@@ -34,12 +34,12 @@ export function Pieces({ total, have, tone = 'read', cell = 7, gap = 2, fit = fa
   return <canvas ref={ref} className="pieces" aria-hidden />
 }
 
-export function Dialog({ title, children, wide, className = '' }: { title: ReactNode; children: ReactNode; wide?: boolean; className?: string }) {
+export function Dialog({ title, children }: { title: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
   return (
-    <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''} ${className}`} onCancel={e => { e.preventDefault(); closeDialog() }} onMouseDown={e => { if (e.target === ref.current) closeDialog() }}>
-      <div className="dialog-in">
+    <dialog ref={ref} className="dialog" onCancel={e => { e.preventDefault(); closeDialog() }} onMouseDown={e => { if (e.target === ref.current) closeDialog() }}>
+      <div className="dialog-in" tabIndex={-1} autoFocus>
         <header><h2>{title}</h2><button className="iconbtn" onClick={closeDialog} aria-label="Close"><Icon n="close" /></button></header>
         {children}
       </div>

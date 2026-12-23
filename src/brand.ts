@@ -5,7 +5,7 @@
  */
 export const brand = {
   name: 'Holdfast',
-  tagline: 'Files that hold on to Solana',
+  tagline: 'Files that ride on Solana',
   /** Shown in Help and in link previews. Leave a value empty to hide it. */
   links: { x: '', telegram: '', github: '', reportEmail: '' },
   /** Optional project token. The panel stays hidden until an address is set. */
@@ -18,27 +18,24 @@ export const brand = {
   directorySeed: 'holdfast:directory:v1',
   /** File addresses the operator does not want listed on this site. */
   hidden: [] as string[],
-  /**
-   * The file played at the top of the library. Leave empty to use the bundled
-   * sample; set it to a published file to play it from the chain.
-   */
-  hero: { cluster: 'devnet' as 'devnet' | 'mainnet', address: '' },
 } as const
 
 export type ClusterId = 'devnet' | 'mainnet'
 
 export const clusters: Record<ClusterId, {
-  label: string; rpc: string; genesis: string; chain: `solana:${string}`; explorer: string; publicRpc: boolean
+  label: string; rpc: string; /** Keeps old transactions, so files can be read back from it. */ keeps: boolean; genesis: string; chain: `solana:${string}`; explorer: string; publicRpc: boolean
 }> = {
   devnet: {
-    label: 'Devnet', rpc: 'https://api.devnet.solana.com',
+    label: 'Devnet', rpc: 'https://api.devnet.solana.com', keeps: true,
     genesis: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG', chain: 'solana:devnet', explorer: '?cluster=devnet', publicRpc: true,
   },
   mainnet: {
-    label: 'Mainnet', rpc: 'https://solana-rpc.publicnode.com',
+    label: 'Mainnet', rpc: 'https://solana-rpc.publicnode.com', keeps: false,
     genesis: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', chain: 'solana:mainnet', explorer: '', publicRpc: true,
   },
 }
+/** The site's own Mainnet RPC, see api/rpc.js. Used when it says it is ready. */
+export const RELAY = './api/rpc'
 /** Largest file accepted: on the shared public RPC, and on an RPC of your own. */
 export const MAX_PUBLIC = 2_000_000
 export const MAX_CUSTOM = 25_000_000

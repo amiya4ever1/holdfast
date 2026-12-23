@@ -1,15 +1,15 @@
 /** Bundled files that go through the same cutting, joining and checking, but never touch a chain. */
-import kelp from '../samples/kelp-forest.mp4?url'
+import train from '../samples/night-train.mp4?url'
 import bells from '../samples/harbour-bells.mp3?url'
 import still from '../samples/still-water.webp?url'
 import drift from '../samples/drift.html?raw'
-import notes from '../samples/field-notes.txt?raw'
+import notes from '../samples/waybill.txt?raw'
 import letter from '../samples/letter.txt?raw'
 import { gzip, hex, lock, sha256 } from './codec'
 import { base64, concat } from './tx'
 import { pieceAt, piecesOf, type Entry, type LedgerRow } from './protocol'
 
-export const SAMPLE_PASSWORD = 'stone-and-kelp-42'
+export const SAMPLE_PASSWORD = 'last-wagon-at-dusk-42'
 const text = (s: string) => async () => new TextEncoder().encode(s)
 const asset = (url: string) => async () =>
   url.startsWith('data:') ? base64.decode(url.slice(url.indexOf(',') + 1)) : new Uint8Array(await (await fetch(url)).arrayBuffer())
@@ -17,11 +17,11 @@ const asset = (url: string) => async () =>
 export interface Sample { entry: Entry; body: Uint8Array }
 let cache: Promise<Sample[]> | null = null
 export const samples = () => cache ??= Promise.all(([
-  ['kelp-forest', 'Kelp forest.mp4', 'video/mp4', asset(kelp)],
+  ['night-train', 'Night train.mp4', 'video/mp4', asset(train)],
   ['drift', 'Drift.html', 'text/html', text(drift)],
   ['harbour-bells', 'Harbour bells.mp3', 'audio/mpeg', asset(bells)],
   ['still-water', 'Still water.webp', 'image/webp', asset(still)],
-  ['field-notes', 'Field notes.txt', 'text/plain', text(notes)],
+  ['waybill', 'Waybill.txt', 'text/plain', text(notes)],
   ['locked', 'Locked file', 'application/octet-stream', text(letter)],
 ] as const).map(async ([id, name, type, load]): Promise<Sample> => {
   const raw = await load()

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { brand, clusters, type ClusterId } from './brand'
+import { brand, clusters, RELAY, type ClusterId } from './brand'
 import { Rpc, traffic } from './lib/rpc'
 import { directoryAddress, readDirectory, readFile, unpack, type Entry, type LedgerRow, type Rebuilt, TAG, PIECE } from './lib/protocol'
 import { readSample, samples } from './lib/samples'
@@ -8,7 +8,7 @@ import { connect, testWallet, usable, type Connected } from './lib/wallets'
 import { end, fund, write, type Draft, type Job } from './lib/writer'
 import { newKey } from './lib/tx'
 
-export type Page = 'library' | 'why' | 'docs'
+export type Page = 'home' | 'library' | 'file' | 'docs'
 export type Filter = { by: 'all' | 'writing' | 'chain' | 'samples' } | { by: 'kind'; kind: string } | { by: 'folder'; id: string }
 export interface Item extends Entry { source: 'chain' | 'sample'; job?: Job }
 export interface Folder { id: string; name: string; files: string[] }
@@ -17,17 +17,17 @@ export interface Reading { address: string; have: number; of: number; rows: Ledg
 
 const emptyNet: Net = { online: 'connecting', slot: 0, ticks: [], tps: 0, slotMs: 0, epoch: 0, epochPct: 0 }
 const state = {
-  page: 'library' as Page, cluster: local.get<ClusterId>('cluster', 'devnet'),
+  page: 'home' as Page, cluster: local.get<ClusterId>('network', 'mainnet'),
   customRpc: local.get<Partial<Record<ClusterId, string>>>('rpc', {}),
+  /** Whether the site has a Mainnet RPC of its own that keeps history. */
+  relay: false,
   directory: '', entries: [] as Entry[], loading: true, listError: '', samples: [] as Entry[], jobs: [] as Job[],
   net: emptyNet, speed: { down: 0, up: 0 },
   wallet: null as Connected | null, balance: null as number | null,
-  selected: 'sample-kelp-forest', filter: { by: 'all' } as Filter, query: '',
+  filter: { by: 'all' } as Filter, query: '',
   folders: local.get<Folder[]>('folders', []), hiddenHere: local.get<string[]>('hidden', []),
-  theme: local.get<'system' | 'light' | 'dark'>('theme', 'system'),
-  showHero: local.get('hero', true), showPane: local.get('pane', matchMedia('(min-width: 760px)').matches), drawer: false,
   reading: {} as Record<string, Reading>,
-  dialog: null as null | 'publish' | 'wallet' | 'settings' | 'address' | 'about' | 'viewer',
+  dialog: null as null | 'publish' | 'wallet' | 'settings' | 'address',
   viewing: '', droppedFile: null as File | null,
   toasts: [] as { id: number; text: string; bad?: boolean }[],
 }
@@ -45,23 +45,33 @@ export function toast(text: string, bad = false) {
   setTimeout(() => set({ toasts: snap.toasts.filter(t => t.id !== id) }), bad ? 9000 : 4000)
 }
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e)) || 'Something went wrong.'
-export const save = <K extends 'folders' | 'theme'>(k: K, v: State[K]) => { local.set(k, v); set({ [k]: v } as Partial<State>) }
+export const saveFolders = (folders: Folder[]) => { local.set('folders', folders); set({ folders }) }
 
 // ------------------------------------------------------------------ network
 
 const rpcs = new Map<string, Rpc>()
 export function rpc(c: ClusterId = snap.cluster) {
-  const url = snap.customRpc[c] || clusters[c].rpc
+  const own = snap.customRpc[c], relay = !own && c === 'mainnet' && snap.relay
+  const url = own || (relay ? new URL(RELAY, location.href).href : clusters[c].rpc)
   let r = rpcs.get(url)
-  if (!r) rpcs.set(url, r = new Rpc(url, !snap.customRpc[c] && clusters[c].publicRpc))
+  if (!r) rpcs.set(url, r = relay ? new Rpc(url, true, clusters[c].rpc.replace(/^http/, 'ws')) : new Rpc(url, !own && clusters[c].publicRpc))
   return r
 }
+/** Slots and speed come from the public endpoint, to leave the site's own plan to the files. */
+const pulse = (c: ClusterId) => {
+  if (snap.customRpc[c] || !snap.relay || c !== 'mainnet') return rpc(c)
+  let r = rpcs.get(clusters[c].rpc)
+  if (!r) rpcs.set(clusters[c].rpc, r = new Rpc(clusters[c].rpc, true))
+  return r
+}
+/** Files can be written and read back only where old transactions are kept. */
+export const keeps = (s: Pick<State, 'customRpc' | 'relay'>, c: ClusterId) => !!s.customRpc[c] || clusters[c].keeps || (c === 'mainnet' && s.relay)
 let live: { stop: () => void } | null = null
 let refreshTimer = 0
 function goLive() {
   live?.stop()
   let dead = false, ws: WebSocket | null = null, retry = 0, last = 0, timer = 0, slotSub = 0
-  const c = snap.cluster, r = rpc()
+  const c = snap.cluster, r = pulse(c)
   set({ net: { ...emptyNet } })
   const tick = (slot: number) => {
     const now = performance.now(), n = snap.net
@@ -72,7 +82,7 @@ function goLive() {
   }
   const dial = () => {
     if (dead) return
-    try { ws = new WebSocket(r.url.replace(/^http/, 'ws')) } catch { return }
+    try { ws = new WebSocket(r.socket) } catch { return }
     const me = ws
     ws.onopen = () => {
       retry = 0
@@ -114,7 +124,7 @@ export async function refresh(quiet = false) {
 }
 export function setCluster(c: ClusterId) {
   if (snap.wallet?.test && c !== 'devnet') { set({ wallet: null, balance: null }); toast('The test wallet only works on Devnet, so it was disconnected.') }
-  local.set('cluster', c)
+  local.set('network', c)
   set({ cluster: c, entries: [], reading: Object.fromEntries(Object.entries(snap.reading).filter(([k]) => k.startsWith('sample-'))), balance: null })
   goLive(); refresh(); loadBalance()
 }
@@ -162,12 +172,11 @@ export const linkTo = (address: string) =>
 export async function copy(text: string, what: string) {
   try { await navigator.clipboard.writeText(text); toast(`${what} copied`) } catch { toast('This browser did not allow copying. ' + text, true) }
 }
-export function view(address: string) { set({ viewing: address, dialog: 'viewer', selected: address }); history.replaceState(null, '', linkTo(address)) }
+export function view(address: string) { set({ dialog: null }); location.hash = linkTo(address).split('#')[1] }
 export function closeDialog() {
-  if (snap.dialog === 'viewer') history.replaceState(null, '', location.href.split('#')[0] + '#/')
   set({ dialog: null, droppedFile: null })
 }
-export function go(page: Page, anchor = '') { location.hash = page === 'library' ? '/' : '/' + page + (anchor ? '/' + anchor : ''); set({ drawer: false }) }
+export function go(page: Page, anchor = '') { location.hash = page === 'home' ? '/' : '/' + page + (anchor ? '/' + anchor : '') }
 export function download(bytes: Uint8Array, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' })); a.download = name; a.click()
@@ -216,7 +225,7 @@ export async function publish(draft: Draft, body: Uint8Array, priority: number):
   const c = snap.cluster, key = await newKey()
   const job: Job = { ...draft, id: key.address, secret: key.secret, cluster: c, owner: w.address, bytes: body, openSig: '', openSlot: null, done: {}, endSig: '', state: 'funding', priority, created: Date.now(), error: '' }
   await fund(rpc(c), snap.directory, job, wire => w.sign(wire, clusters[c].chain))
-  set({ jobs: [job, ...snap.jobs], selected: job.id })
+  set({ jobs: [job, ...snap.jobs] })
   loadBalance()
   drive(job)
   return job
@@ -238,21 +247,34 @@ export function rowsOf(j: Job): LedgerRow[] {
 
 // ------------------------------------------------------------------ start
 
+const scrolled: Partial<Record<Page, number>> = {}
 function route() {
   const [, a, b, c] = location.hash.split('/')
-  if (a === 'why' || a === 'docs') return set({ page: a, dialog: null })
-  set({ page: 'library' })
-  if (a === 'f' && c) {
-    if (b === 'sample') return view('sample-' + c)
-    if (b === 'devnet' || b === 'mainnet') { if (b !== snap.cluster) setCluster(b); view(c) }
+  scrolled[snap.page] = scrollY
+  const turn = (page: Page, more: Partial<State> = {}) => {
+    const same = page === snap.page && (more.viewing ?? '') === (page === 'file' ? snap.viewing : '')
+    set({ page, dialog: null, ...more })
+    if (!same) requestAnimationFrame(() => scrollTo(0, page === 'library' ? scrolled.library ?? 0 : 0))
   }
+  if (a === 'f' && c) {
+    if (b === 'sample') return turn('file', { viewing: 'sample-' + c })
+    if (b === 'devnet' || b === 'mainnet') { if (b !== snap.cluster) setCluster(b); return turn('file', { viewing: c }) }
+  }
+  turn(a === 'docs' || a === 'library' ? a : 'home')
 }
+/** Asks once whether the owner of the site has given it a Mainnet RPC. */
+const askRelay = () => fetch(RELAY, { signal: AbortSignal.timeout(6000) }).then(r => r.json()).then(j => j.ready === true, () => false)
 let started = false
 export async function start() {
   if (started) return
   started = true
   set({ directory: await directoryAddress(`${TAG}:${brand.directorySeed}`) })
-  goLive(); route(); refresh()
+  route()
+  const relay = askRelay()
+  // Do not hold the page up for it: a late yes switches over.
+  if (await Promise.race([relay, new Promise<boolean>(ok => setTimeout(ok, 1500, false))])) set({ relay: true })
+  else relay.then(yes => { if (yes) { set({ relay: true }); refresh(); loadBalance() } })
+  goLive(); refresh()
   addEventListener('hashchange', route)
   let last = { ...traffic }
   setInterval(() => {

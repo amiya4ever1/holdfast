@@ -11,14 +11,18 @@ export class Rpc {
   private nextSend = 0
   private id = 0
   latency = 0
-  constructor(readonly url: string, readonly shared: boolean) {}
+  /** Milliseconds between two sends. Grows when the RPC says it is too fast. */
+  private gap: number
+  constructor(readonly url: string, readonly shared: boolean, readonly socket = url.replace(/^http/, 'ws')) { this.gap = shared ? 270 : 20 }
+  /** Seconds one piece takes to write, give or take. */
+  get pace() { return Math.max(0.04, (this.gap + 20) / 1000) }
 
   /** The public endpoints allow about 100 calls, 40 of one kind, per 10 seconds. */
   private async turn(send: boolean) {
     const now = Date.now()
     const at = Math.max(now, this.next, send ? this.nextSend : 0)
     this.next = at + (this.shared ? 110 : 8)
-    if (send) this.nextSend = at + (this.shared ? 270 : 20)
+    if (send) this.nextSend = at + this.gap
     if (at > now) await sleep(at - now)
   }
 
@@ -42,7 +46,8 @@ export class Rpc {
           } else return json.result
         }
       } catch (e) { if (e instanceof RpcError) throw e }
-      if (i + 1 >= tries) throw new RpcError(status === 429 ? 'The RPC is limiting this browser. Wait a minute, or set your own RPC in Options.' : 'Could not reach the Solana RPC.', status)
+      if (status === 429 && method === 'sendTransaction') this.gap = Math.min(1500, Math.max(150, this.gap * 1.5))
+      if (i + 1 >= tries) throw new RpcError(status === 429 ? 'The RPC is limiting this browser. Wait a minute, or set your own RPC in the network settings.' : 'Could not reach the Solana RPC.', status)
       await sleep(500 * 2 ** i + Math.random() * 300)
     }
   }

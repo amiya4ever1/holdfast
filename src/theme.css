@@ -1,20 +1,21 @@
-/* Colours and type. Everything visual that belongs to the brand is here. */
+/* The colours and typefaces of the site. Change them here for a rebrand. */
 :root {
-  --deep: #0c2a2e; --deep-2: #14393d; --deep-line: #23494d; --deep-ink: #e4f0eb; --deep-mute: #93b1ad;
-  --kelp: #f0b02e; --kelp-ink: #1d1602; --logo-block: #4f8f88;
-  --surface: #f3f7f4; --pane: #e4ece7; --raise: #ffffff; --line: #c7d5ce; --cell: #cbd8d1;
-  --ink: #10282b; --mute: #506b69; --sea: #0b6b78; --coral: #cf4a26; --moss: #24734f;
-  --row: #d3e6e2;
-  --sans: 'Archivo Variable', system-ui, sans-serif; --mono: 'Martian Mono Variable', ui-monospace, monospace;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) {
-  --deep: #071c1f; --deep-2: #0f2e32; --deep-line: #1c3f43;
-  --surface: #0d2428; --pane: #102c30; --raise: #143439; --line: #234a4e; --cell: #24474b;
-  --ink: #e2eeea; --mute: #94b0ac; --sea: #6cc4cf; --coral: #f47b57; --moss: #6fcb9e; --row: #1b4549; color-scheme: dark;
-} }
-:root[data-theme='dark'] {
-  --deep: #071c1f; --deep-2: #0f2e32; --deep-line: #1c3f43;
-  --surface: #0d2428; --pane: #102c30; --raise: #143439; --line: #234a4e; --cell: #24474b;
-  --ink: #e2eeea; --mute: #94b0ac; --sea: #6cc4cf; --coral: #f47b57; --moss: #6fcb9e; --row: #1b4549; color-scheme: dark;
+  color-scheme: dark;
+  --night: #0a1c2e;
+  --deep: #071523;
+  --panel: #12304a;
+  --raise: #1b4160;
+  --line: rgba(255, 226, 200, .16);
+  --text: #fff4e8;
+  --mute: #b3c0cb;
+  --coral: #ff6b4a;
+  --on-coral: #2a0b04;
+  --peach: #ffb27a;
+  --teal: #2f8198;
+  --mint: #7fe3b4;
+  --bad: #ff9c85;
+  --cell: rgba(255, 226, 200, .13);
+  --head: "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif;
+  --body: "Sofia Sans Variable", "Segoe UI", sans-serif;
+  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
 }

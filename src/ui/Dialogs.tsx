@@ -1,46 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { brand, clusters, MAX_CUSTOM, MAX_PUBLIC, type ClusterId } from '../brand'
-import { closeDialog, connectNamed, contents, copy, disconnect, download, get, linkTo, loadBalance, message, publish, rpc, set, setCluster, setRpc, toast, useApp, view } from '../state'
-import { gzip, hex, lock, passphrase, sha256, unlock } from '../lib/codec'
-import { cleanName, piecesOf, type Entry } from '../lib/protocol'
-import { quote, type Draft } from '../lib/writer'
-import { guessType, kindOf, short, size, sol, span } from '../lib/kinds'
+import { useEffect, useRef, useState } from 'react'
+import { clusters, MAX_CUSTOM, type ClusterId } from '../brand'
+import { closeDialog, connectNamed, copy, disconnect, get, keeps, linkTo, loadBalance, message, publish, rpc, set, setCluster, setRpc, toast, useApp, view } from '../state'
+import { gzip, hex, lock, passphrase, sha256 } from '../lib/codec'
+import { cleanName, piecesOf } from '../lib/protocol'
+import type { Draft } from '../lib/writer'
+import { guessType, short, size, sol, span } from '../lib/kinds'
 import { isAddress } from '../lib/tx'
 import { onWallets, usable } from '../lib/wallets'
 import { local } from '../lib/store'
 import { Icon, Logo } from './icons'
+import { usePlan } from './plan'
 import { Copy, Dialog, explorer, Out, Pieces } from './bits'
 
 // ------------------------------------------------------------------ publish
 
 export function Publish() {
-  const { wallet, balance, cluster, droppedFile, customRpc, jobs } = useApp(s => s)
+  const { wallet, balance, cluster, droppedFile, customRpc, relay, jobs } = useApp(s => s)
   const [file, setFile] = useState<File | null>(droppedFile), [name, setName] = useState(droppedFile?.name ?? '')
   const [locked, setLocked] = useState(false), [pass, setPass] = useState('')
-  const [plan, setPlan] = useState<{ body: number; pieces: number; gz: boolean } | null>(null), [rent, setRent] = useState(0)
-  const [agree, setAgree] = useState(false), [busy, setBusy] = useState(''), [error, setError] = useState(''), [jobId, setJobId] = useState('')
+  const [agree, setAgree] = useState(false), [busy, setBusy] = useState(''), [failed, setError] = useState(''), [jobId, setJobId] = useState('')
   const [over, setOver] = useState(false)
   const pick = useRef<HTMLInputElement>(null)
-  const shared = !customRpc[cluster] && clusters[cluster].publicRpc, max = shared ? MAX_PUBLIC : MAX_CUSTOM, priority = cluster === 'mainnet' ? 5_000 : 0
-  const choose = (f?: File | null) => { if (f) { setFile(f); setName(f.name); setError(''); setPlan(null) } }
-
-  useEffect(() => { setRent(0); rpc().rent().then(setRent, e => setError(message(e))) }, [cluster, customRpc])
-  useEffect(() => {
-    if (!file) return
-    let live = true
-    if (file.size === 0) return setError('This file is empty.')
-    if (file.size > max) { setPlan(null); return setError(`This file is ${size(file.size)}. The limit here is ${size(max)}.`) }
-    setError('')
-    ;(async () => {
-      const raw = new Uint8Array(await file.arrayBuffer())
-      if (locked) { const n = raw.length + 54 + new TextEncoder().encode(JSON.stringify({ name: cleanName(name), type: guessType(file) })).length; if (live) setPlan({ body: n, pieces: piecesOf(n), gz: false }); return }
-      const z = await gzip(raw), gz = z.length < raw.length * 0.95, n = gz ? z.length : raw.length
-      if (live) setPlan({ body: n, pieces: piecesOf(n), gz })
-    })().catch(e => live && setError(message(e)))
-    return () => { live = false }
-  }, [file, locked, max, name])
-
-  const q = plan && rent ? quote(plan.pieces, rent, priority) : null
+  const { plan, price: q, rent, max, shared, priority, seconds, error: unfit } = usePlan(file, name, locked), error = failed || unfit
+  const ready = keeps({ customRpc, relay }, cluster)
+  const choose = (f?: File | null) => { if (f) { setFile(f); setName(f.name); setError('') } }
   const poor = q && balance != null && balance < q.total + rent
   const weak = locked && pass.length < 12
   const job = jobs.find(j => j.id === jobId)
@@ -68,11 +51,11 @@ export function Publish() {
         <div className="body">
           <p className="lead">{job.state === 'sealed' ? <><b>{job.name}</b> is written, sealed and checkable by anyone.</> : job.state === 'paused' ? <>Paused. {job.error}</> : <>Keep this tab open. If it closes, the rest is written when you come back.</>}</p>
           <div className="bigpieces" style={{ height: job.pieces < 40 ? 44 : 154 }}><Pieces total={job.pieces} have={k => job.state === 'sealed' || !!job.done[k]} tone="write" fit /></div>
-          <p className="split"><span>{n.toLocaleString()} of {job.pieces.toLocaleString()} pieces confirmed</span><span>{job.state === 'writing' && n < job.pieces ? `About ${span((job.pieces - n) * (shared ? 0.29 : 0.04))} left` : ''}</span></p>
+          <p className="split"><span>{n.toLocaleString()} of {job.pieces.toLocaleString()} pieces confirmed</span><span>{job.state === 'writing' && n < job.pieces ? `About ${span((job.pieces - n) * rpc(job.cluster).pace)} left` : ''}</span></p>
         </div>
         <footer>
           {job.state === 'sealed' && <button className="btn" onClick={() => copy(linkTo(job.id), 'Link')}><Icon n="link" />Copy link</button>}
-          <button className="btn main" onClick={() => (job.state === 'sealed' ? view(job.id) : closeDialog())}>{job.state === 'sealed' ? 'Open the file' : 'Continue in the library'}</button>
+          <button className="btn main" onClick={() => (job.state === 'sealed' ? view(job.id) : closeDialog())}>{job.state === 'sealed' ? 'Open the file' : 'Keep browsing'}</button>
         </footer>
       </Dialog>
     )
@@ -95,21 +78,22 @@ export function Publish() {
           </div>}
           <dl className="price">
             <div><dt>Pieces</dt><dd>{plan ? `${plan.pieces.toLocaleString()}${plan.gz ? `, packed to ${size(plan.body)}` : ''}` : '…'}</dd></div>
-            <div><dt>Time to write</dt><dd>{plan ? `about ${span(plan.pieces * (shared ? 0.29 : 0.04) + 5)}` : '…'}</dd></div>
+            <div><dt>Time to write</dt><dd>{plan ? `about ${span(seconds)}` : '…'}</dd></div>
             <div><dt>Network fees</dt><dd>{q ? `${sol(q.fees)} SOL` : '…'}</dd></div>
             <div><dt>Held while writing, then returned</dt><dd>{q ? `${sol(q.held)} SOL` : '…'}</dd></div>
             <div className="sum"><dt>Leaves your wallet now</dt><dd>{q ? `${sol(q.total)} SOL` : '…'}<small>{cluster === 'devnet' ? 'Devnet SOL, which has no value' : 'Real SOL on Mainnet'}</small></dd></div>
           </dl>
           <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><span>I may share this file. I know it becomes public and cannot be deleted{cluster === 'mainnet' ? ', and that this software has not been audited' : ''}.</span></label>
         </>}
-        {cluster === 'mainnet' && shared && <p className="warn">Publishing on Mainnet needs an RPC of your own. The shared one does not keep the data files are read back from. <button className="text" onClick={() => set({ dialog: 'settings' })}>Set an RPC</button></p>}
+        {!ready && <div className="notice"><p><b>Publishing on Mainnet is not switched on here yet.</b> {file && 'The price is real. '}A file can only be read back from an RPC that keeps old transactions, and this site has none for Mainnet yet.</p>
+          <div className="row"><button className="btn small" onClick={() => { setCluster('devnet') }}>Try it on Devnet</button><button className="btn small" onClick={() => set({ dialog: 'settings', droppedFile: file })}>Use my own RPC</button></div></div>}
         {poor && <p className="warn">This wallet holds {sol(balance!)} SOL, which is not enough. {cluster === 'devnet' && <TestSol />}</p>}
         {error && <p className="warn" role="alert">{error}</p>}
       </div>
       <footer>
         <span className="who">{wallet ? <>{wallet.name}, <span className="mono">{short(wallet.address)}</span></> : 'No wallet connected'} on {clusters[cluster].label}</span>
-        {!wallet ? <button className="btn main" onClick={() => set({ dialog: 'wallet', droppedFile: file })}><Icon n="wallet" />Connect a wallet</button>
-          : <button className="btn main" disabled={!q || !!busy || !agree || !!poor || weak || (cluster === 'mainnet' && shared) || !name.trim()} onClick={go}>{busy || 'Sign and publish'}</button>}
+        {!wallet ? <button className="btn main" onClick={() => set({ dialog: 'wallet', droppedFile: file })}>Connect a wallet</button>
+          : <button className="btn main" disabled={!q || !!busy || !agree || !!poor || weak || !ready || !name.trim()} onClick={go}>{busy || 'Sign and publish'}</button>}
       </footer>
     </Dialog>
   )
@@ -170,69 +154,20 @@ export function WalletDialog() {
   )
 }
 
-// ------------------------------------------------------------------ viewer
-
-/** Pages come from strangers. They get no network, no storage and no way out of their frame. */
-const CAGE = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data:; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; form-action 'none'">`
-export function Viewer() {
-  const address = useApp(s => s.viewing), r = useApp(s => s.reading[s.viewing])
-  const [file, setFile] = useState<{ entry: Entry; name: string; type: string; bytes: Uint8Array; sealed: boolean } | null>(null), [error, setError] = useState('')
-  const [pass, setPass] = useState(''), [busy, setBusy] = useState(false)
-  const load = () => { setFile(null); setError(''); contents(address).then(c => setFile({ entry: c.entry, name: c.entry.name, type: c.entry.type, bytes: c.bytes, sealed: c.entry.locked }), e => setError(message(e))) }
-  useEffect(load, [address])
-  const kind = file && !file.sealed ? kindOf(file.type, file.name) : null
-  const url = useMemo(() => file && !file.sealed && kind && ['video', 'audio', 'image'].includes(kind) ? URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: file.type }))
-    : file && kind === 'document' && /\.pdf$|^application\/pdf$/.test(file.type === 'application/pdf' ? file.type : file.name.toLowerCase()) ? URL.createObjectURL(new Blob([file.bytes as BlobPart], { type: 'application/pdf' })) : '', [file])
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-  const open = async () => {
-    setBusy(true); setError('')
-    try { const u = await unlock(file!.bytes, pass); setFile({ ...file!, name: cleanName(u.name), type: u.type, bytes: u.bytes, sealed: false }) } catch (e) { setError(message(e)) }
-    setBusy(false)
-  }
-  const isText = kind === 'document' && !url && (file!.type.startsWith('text/') || /json/.test(file!.type) || /\.(txt|md|csv|json)$/i.test(file!.name))
-  return (
-    <Dialog wide className="viewer" title={file?.name ?? 'Opening file'}>
-      <div className="stage">
-        {error && !file ? <div className="center"><p className="warn">{error}</p><button className="btn" onClick={load}>Try again</button></div>
-          : !file ? <div className="center reading"><Pieces total={r?.of || 1} have={r?.have || 0} fit /><p>{r?.of ? `${r.have.toLocaleString()} of ${r.of.toLocaleString()} pieces` : 'Looking up its transactions'}</p></div>
-          : file.sealed ? <form className="center unlock" onSubmit={e => { e.preventDefault(); open() }}>
-              <Icon n="locked" s={34} /><h3>This file is locked</h3>
-              <input className="mono" type="password" placeholder="Password" aria-label="Password" value={pass} onChange={e => setPass(e.target.value)} autoFocus autoComplete="off" />
-              <button className="btn main" disabled={!pass || busy}>{busy ? 'Opening' : 'Unlock'}</button>
-              {error && <p className="warn" role="alert">{error}</p>}
-              {address === 'sample-locked' && <p className="dim">For this sample it is <button type="button" className="text mono" onClick={() => setPass('stone-and-kelp-42')}>stone-and-kelp-42</button></p>}
-            </form>
-          : kind === 'video' ? <video src={url} controls autoPlay loop />
-          : kind === 'audio' ? <div className="center"><Icon n="audio" s={40} /><audio src={url} controls /></div>
-          : kind === 'image' ? <img src={url} alt={file.name} />
-          : kind === 'page' ? <iframe title={file.name} sandbox="allow-scripts allow-pointer-lock" srcDoc={CAGE + new TextDecoder().decode(file.bytes)} />
-          : url ? <iframe title={file.name} src={url} />
-          : isText ? <pre>{new TextDecoder().decode(file.bytes.slice(0, 500_000))}</pre>
-          : <div className="center"><Icon n="other" s={40} /><p>This kind of file has no preview. Download it to open it.</p></div>}
-      </div>
-      <footer>
-        <span className={file ? 'okay who' : 'who'}>{file && <><Icon n="chain" />SHA-256 matches{address.startsWith('sample-') ? '. Bundled sample, not on chain' : ''}</>}{kind === 'page' && '. Runs without network access; never type a seed phrase into a page'}</span>
-        <button className="btn" onClick={() => copy(linkTo(address), 'Link')}><Icon n="link" />Copy link</button>
-        <button className="btn main" disabled={!file || file.sealed} onClick={() => download(file!.bytes, file!.name)}><Icon n="download" />Download</button>
-      </footer>
-    </Dialog>
-  )
-}
-
 // ------------------------------------------------------------------ small ones
 
 export function Settings() {
-  const { cluster, customRpc, hiddenHere } = useApp(s => s)
+  const { cluster, customRpc, hiddenHere, relay } = useApp(s => s)
   const [url, setUrl] = useState(customRpc[cluster] ?? ''), [busy, setBusy] = useState(false), [error, setError] = useState('')
   useEffect(() => { setUrl(customRpc[cluster] ?? ''); setError('') }, [cluster, customRpc])
   const apply = async (v: string) => { setBusy(true); setError(''); try { await setRpc(cluster, v.trim()); toast(v ? 'Using your RPC' : 'Using the shared RPC') } catch (e) { setError(message(e)) } setBusy(false) }
   return (
     <Dialog title="Network">
       <div className="body">
-        <div className="seg" role="radiogroup" aria-label="Network">{(Object.keys(clusters) as ClusterId[]).map(c => <button key={c} role="radio" aria-checked={c === cluster} onClick={() => setCluster(c)}>{clusters[c].label}<small>{c === 'devnet' ? 'Free test SOL' : 'Real SOL'}</small></button>)}</div>
+        <div className="seg" role="radiogroup" aria-label="Network">{(['mainnet', 'devnet'] as ClusterId[]).map(c => <button key={c} role="radio" aria-checked={c === cluster} onClick={() => setCluster(c)}>{clusters[c].label}<small>{c === 'devnet' ? 'Free test SOL' : 'Real SOL'}</small></button>)}</div>
         <form onSubmit={e => { e.preventDefault(); apply(url) }}>
           <label className="field"><span>RPC address for {clusters[cluster].label}</span><input className="mono" placeholder={clusters[cluster].rpc} value={url} onChange={e => setUrl(e.target.value)} spellCheck={false} /></label>
-          <p className="dim">Empty means the shared public one, which is slow and limited. An RPC of your own writes about seven times faster and takes files up to {size(MAX_CUSTOM)}. The address stays in this browser.</p>
+          <p className="dim">{cluster === 'mainnet' ? relay ? 'Empty means the one this site provides.' : 'The public one shows live slots, prices and balances. To write and read files on Mainnet, enter one that keeps old transactions; free plans exist.' : 'Empty means the public one, which is slow and limited.'} Your own takes files up to {size(MAX_CUSTOM)}. The address stays in this browser.</p>
           {error && <p className="warn" role="alert">{error}</p>}
           <div className="row"><button className="btn main" disabled={busy}>{busy ? 'Checking' : 'Save'}</button>{customRpc[cluster] && <button type="button" className="btn" onClick={() => apply('')}>Use the shared one</button>}</div>
         </form>
@@ -253,11 +188,3 @@ export function OpenAddress() {
     </Dialog>
   )
 }
-export const About = () => (
-  <Dialog title={`About ${brand.name}`}>
-    <div className="body about"><Logo s={64} /><h3>{brand.name}</h3><p>{brand.tagline}.</p>
-      <p className="dim">Files are written with Solana’s own Memo program. There is no server, no account and no fee on top. The software is young and has not been audited, so start on Devnet.</p>
-      {Object.entries(brand.links).filter(([k, v]) => v && k !== 'reportEmail').map(([k, v]) => <Out key={k} href={v}>{k}</Out>)}
-      {brand.links.reportEmail && <a href={`mailto:${brand.links.reportEmail}`}>Report a file</a>}</div>
-  </Dialog>
-)

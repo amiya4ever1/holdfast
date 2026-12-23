@@ -1,5 +1,5 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Drift</title>
-<style>html,body{margin:0;height:100%;background:#0c2a2e;color:#e8f3ee;font:15px system-ui;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100vh}#h{position:fixed;top:14px;left:18px;pointer-events:none}</style>
+<style>html,body{margin:0;height:100%;background:#0d2135;color:#fff3e6;font:15px system-ui;overflow:hidden;touch-action:none}canvas{display:block;width:100vw;height:100vh}#h{position:fixed;top:14px;left:18px;pointer-events:none}</style>
 <div id=h></div><canvas id=c></canvas><script>
 const c=document.getElementById('c'),x=c.getContext('2d'),h=document.getElementById('h');let W,H,y,v,o,s,best=0,dead,up=0,t;
 function size(){W=c.width=innerWidth;H=c.height=innerHeight}addEventListener('resize',size);size();
@@ -9,6 +9,6 @@ addEventListener('keydown',on);addEventListener('keyup',off);addEventListener('p
 let last=performance.now();function f(n){const d=Math.min(.04,(n-last)/1000);last=n;if(!dead&&!idle){t+=d;v+=(up?-900:620)*d;v*=.985;y+=v*d;s+=d*10;
 if(t>1.25){t=0;const g=Math.max(120,H*.36-s*.4),m=50+Math.random()*(H-g-100);o.push({x:W+40,m,g})}
 for(const p of o){p.x-=(220+s*1.2)*d;if(p.x<128&&p.x>62&&(y<p.m+10||y>p.m+p.g-10))dead=true}o=o.filter(p=>p.x>-60);if(y<0||y>H)dead=true;best=Math.max(best,s)}
-x.fillStyle='#0c2a2e';x.fillRect(0,0,W,H);for(const p of o){x.fillStyle='#c98a12';x.fillRect(p.x-20,0,40,p.m);x.fillRect(p.x-20,p.m+p.g,40,H)}
-x.fillStyle=dead?'#d9512c':'#f0f6f3';x.beginPath();x.ellipse(95,y,18,9,v/900,0,7);x.fill();x.beginPath();x.moveTo(80,y);x.lineTo(64,y-9);x.lineTo(64,y+9);x.fill();
+x.fillStyle='#0d2135';x.fillRect(0,0,W,H);for(const p of o){x.fillStyle='#ff6b4a';x.fillRect(p.x-20,0,40,p.m);x.fillRect(p.x-20,p.m+p.g,40,H)}
+x.fillStyle=dead?'#ff3d1f':'#ffd9b0';x.beginPath();x.ellipse(95,y,18,9,v/900,0,7);x.fill();x.beginPath();x.moveTo(80,y);x.lineTo(64,y-9);x.lineTo(64,y+9);x.fill();
 h.textContent=idle?'Press space or tap to start. Hold to swim up.':dead?`You drifted ${s|0} m. Tap or press space to go again.`:`${s|0} m   best ${best|0} m   hold space or touch to swim up`;requestAnimationFrame(f)}requestAnimationFrame(f)</script>

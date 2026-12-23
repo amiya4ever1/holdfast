@@ -1,83 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { brand } from '../brand'
-import { go, rpc, set, useApp } from '../state'
-import { hex, ROUNDS, sha256 } from '../lib/codec'
+import { go, rpc, useApp } from '../state'
+import { ROUNDS } from '../lib/codec'
 import { PIECE, piecesOf } from '../lib/protocol'
 import { quote } from '../lib/writer'
-import { size, sol, span } from '../lib/kinds'
-import { short } from '../lib/kinds'
+import { short, size, sol, span } from '../lib/kinds'
 import { Icon } from './icons'
 import { explorer, Out } from './bits'
 
-// ------------------------------------------------------------------ why
-
-/** Three ways to keep a file. The reader switches machines off and sees which download goes on. */
-function Outage() {
-  const [server, setServer] = useState(true), [seeds, setSeeds] = useState([true, true, true]), [site, setSite] = useState(true)
-  const [got, setGot] = useState([0, 0, 0])
-  const live = seeds.filter(Boolean).length
-  const rate = [server ? 1.1 : 0, live * 0.4, 0.9]
-  const r = useRef(rate); r.current = rate
-  useEffect(() => { const t = setInterval(() => setGot(g => g.map((v, i) => (v >= 118 ? 0 : v + r.current[i]))), 60); return () => clearInterval(t) }, [])
-  const Bar = ({ i, stuck }: { i: number; stuck: string }) => { const p = Math.min(100, got[i]); return <><div className="bar"><i style={{ width: `${p}%` }} /></div><p className={rate[i] ? '' : 'bad'}>{rate[i] ? (p >= 100 ? 'Downloaded' : `Downloading ${Math.floor(p)}%`) : `Stuck at ${Math.floor(p)}%. ${stuck}`}</p></> }
-  const Sw = ({ on, f, children }: { on: boolean; f: () => void; children: string }) => <button className="switch" role="switch" aria-checked={on} onClick={f}><i />{children}</button>
-  const all = server || live || site
-  return (
-    <div className="outage" role="group" aria-label="A model of three downloads">
-      <div className="three">
-        <section><h3>A link</h3><div className="machines"><Sw on={server} f={() => setServer(!server)}>Server</Sw></div><Bar i={0} stuck="The server is gone." /></section>
-        <section><h3>A torrent</h3><div className="machines">{seeds.map((s, i) => <Sw key={i} on={s} f={() => setSeeds(seeds.map((v, j) => (j === i ? !v : v)))}>{`Seeder ${i + 1}`}</Sw>)}</div><Bar i={1} stuck="Nobody is seeding." /></section>
-        <section className="ours"><h3>{brand.name}</h3><div className="machines"><Sw on={site} f={() => setSite(!site)}>This website</Sw></div><Bar i={2} stuck="" />{!site && <p className="dim">Read with the standalone reader and any Solana RPC.</p>}</section>
-      </div>
-      <button className="btn" onClick={() => { const v = !all; setServer(v); setSeeds([v, v, v]); setSite(v) }}>{all ? 'Switch everything off' : 'Switch everything back on'}</button><span className="dim">A model, not live downloads. Try the switches.</span>
-    </div>
-  )
-}
-/** Real hashing: change a letter and watch the check fail. */
-function Tamper() {
-  const first = 'Paid in full on 4 March. Signed, the harbour office.'
-  const [text, setText] = useState(first), [want, setWant] = useState(''), [got, setGot] = useState('')
-  useEffect(() => { sha256(new TextEncoder().encode(first)).then(h => setWant(hex(h))) }, [])
-  useEffect(() => { sha256(new TextEncoder().encode(text)).then(h => setGot(hex(h))) }, [text])
-  const ok = want === got
-  return (
-    <div className="tamper">
-      <label className="field"><span>The file. Change anything in it.</span><input value={text} onChange={e => setText(e.target.value)} /></label>
-      <div className="hashes mono"><span>Written on chain</span><code>{want.slice(0, 40)}</code><span>What you received</span><code>{[...got.slice(0, 40)].map((c, i) => <b key={i} className={c === want[i] ? '' : 'diff'}>{c}</b>)}</code></div>
-      <p className={ok ? 'okay' : 'bad'}>{ok ? 'The same file. It opens.' : 'Not the same file. It is not opened.'}</p>
-    </div>
-  )
-}
-export function Why() {
-  return (
-    <article className="prose why">
-      <h1>A file with no host to lose</h1>
-      <p className="lead">A link lives as long as somebody pays for the server. A torrent lives as long as somebody seeds it. {brand.name} writes the file itself into Solana transactions, where every archive of the ledger holds a copy.</p>
-      <Outage />
-      <h2>A changed file is caught</h2>
-      <p>The SHA-256 of every file is written on chain beside it, before the first piece. Your browser rebuilds the file, hashes it, and opens it only when the two agree.</p>
-      <Tamper />
-      <h2>What people put here</h2>
-      <div className="uses">
-        <p><b>Games and pages.</b> A single HTML file opens straight from its link, with no hosting bill behind it.</p>
-        <p><b>Songs, clips and pictures.</b> They play in the library as soon as the last piece is checked.</p>
-        <p><b>Releases.</b> Whoever downloads a build can see which wallet published it.</p>
-        <p><b>Agreements and notes.</b> The block shows when they were written, and the hash shows they have not changed.</p>
-      </div>
-      <h2>What it is not for</h2>
-      <p>Large archives: a transaction carries {PIECE} bytes, so a film takes thousands of them. Secrets without a password: everything on chain is public. Anything you may want to take back: nothing written can be erased.</p>
-      <div className="row"><button className="btn main" onClick={() => set({ dialog: 'publish' })}><Icon n="publish" />Publish a file</button><button className="btn" onClick={() => go('docs')}>Read the docs</button></div>
-    </article>
-  )
-}
-
-// ------------------------------------------------------------------ docs
-
-export const chapters = [['publish', 'Publish a file'], ['lock', 'Lock a file'], ['cost', 'What it costs'], ['read', 'How reading works'], ['without', 'Without this site'], ['format', 'The format'], ['limits', 'Limits and risks']] as const
+const chapters = [['publish', 'Publish a file'], ['lock', 'Lock a file'], ['cost', 'What it costs'], ['read', 'How reading works'], ['without', 'Without this site'], ['format', 'The format'], ['limits', 'Limits and risks']] as const
 function Cost() {
+  const cluster = useApp(s => s.cluster)
   const [v, setV] = useState(52), [rent, setRent] = useState(329_600)
   useEffect(() => { rpc().rent().then(setRent, () => {}) }, [])
-  const bytes = Math.round(10 ** (3 + v / 100 * 4.4)), n = piecesOf(bytes), q = quote(n, rent, 0)
+  const bytes = Math.round(10 ** (3 + v / 100 * 4.4)), n = piecesOf(bytes), q = quote(n, rent, cluster === 'mainnet' ? 5_000 : 0)
   return (
     <div className="cost">
       <label className="field"><span>File size: <b>{size(bytes)}</b></span><input type="range" min={0} max={100} value={v} onChange={e => setV(+e.target.value)} /></label>
@@ -91,8 +27,10 @@ export function Docs() {
   const directory = useApp(s => s.directory)
   useEffect(() => { const f = () => { const id = location.hash.split('/')[2]; if (id) document.getElementById(id)?.scrollIntoView() }; f(); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   return (
-    <article className="prose docs">
-      <h1>Using {brand.name}</h1>
+    <div className="docs wrap">
+    <nav aria-label="Chapters">{chapters.map(([id, t]) => <button key={id} onClick={() => { go('docs', id); document.getElementById(id)?.scrollIntoView() }}>{t}</button>)}</nav>
+    <article className="prose">
+      <h1>Docs</h1>
       <p className="lead">From your first file to reading the chain without this site.</p>
 
       <h2 id="publish">Publish a file</h2>
@@ -102,8 +40,8 @@ export function Docs() {
         <li><b>Sign once.</b> Your wallet sends the exact amount to the file’s own address.</li>
         <li><b>Watch it go in.</b> That address signs the pieces, seals the file and returns what is left.</li>
       </ol>
-      <p>Keep the tab open while a file is written. If it closes, writing goes on when you come back in the same browser. A file you no longer want to finish can be stopped from its menu, and the unspent SOL goes back to you.</p>
-      <p>To try it without a wallet, choose the test wallet and ask for free Devnet SOL.</p>
+      <p>Keep the tab open while a file is written. If it closes, writing goes on when you come back in the same browser. A file you no longer want to finish can be stopped from its menu in the library, and the unspent SOL goes back to you.</p>
+      <p>To try it without spending anything, choose the test wallet. It moves the site to Devnet, where SOL is free.</p>
 
       <h2 id="lock">Lock a file</h2>
       <p>Tick “Lock with a password”. The file, its name and its type are sealed in your browser before anything is sent. Others still see that a locked file exists, how large it is and which wallet paid for it.</p>
@@ -141,11 +79,13 @@ export function Docs() {
       <dl className="qa">
         <dt>Can I delete a file?</dt><dd>No. You can hide it on your device, and the operator of a site can leave it out of the list. The transactions remain.</dd>
         <dt>Will every RPC find it?</dt><dd>Only those that keep old transactions. Some providers drop history after a few days, and Devnet is reset from time to time. For files that matter, use Mainnet with an archival RPC.</dd>
+        <dt>Why can publishing on Mainnet be switched off?</dt><dd>Reading a file back needs an RPC that keeps old transactions and answers browsers. The free public Mainnet endpoints do not promise both. It works as soon as the owner of the site adds such an RPC, or you set your own in the network settings.</dd>
         <dt>Where is the file’s key?</dt><dd>In this browser’s storage until the file is sealed, then it is erased. It only ever holds the SOL for that one file. If you clear the storage half way, the file cannot be finished and that SOL is lost.</dd>
         <dt>Can a page I open reach my wallet?</dt><dd>No. It runs in a closed frame without network access. Still, never type a seed phrase into one.</dd>
         <dt>Has this been audited?</dt><dd>No. There is no program of its own to attack, only Solana’s System and Memo programs, but the site’s code has had no outside review.</dd>
         <dt>Which wallets work?</dt><dd>Those that follow the Wallet Standard and can sign transactions, such as Phantom, Solflare and Backpack.</dd>
       </dl>
     </article>
+    </div>
   )
 }
