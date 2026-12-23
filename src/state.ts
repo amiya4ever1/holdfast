@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { brand, clusters, RELAY, type ClusterId } from './brand'
 import { Rpc, traffic } from './lib/rpc'
-import { directoryAddress, readDirectory, readFile, unpack, type Entry, type LedgerRow, type Rebuilt, TAG, PIECE } from './lib/protocol'
+import { directoryAddress, readDirectory, readFile, unpack, type Entry, type LedgerRow, type Rebuilt, TAG } from './lib/protocol'
 import { readSample, samples } from './lib/samples'
+import { sweep } from './lib/scratch'
 import { jobsDb, local } from './lib/store'
-import { connect, testWallet, usable, type Connected } from './lib/wallets'
+import { connect, usable, type Connected } from './lib/wallets'
 import { end, fund, write, type Draft, type Job } from './lib/writer'
 import { newKey } from './lib/tx'
 
@@ -17,7 +18,7 @@ export interface Reading { address: string; have: number; of: number; rows: Ledg
 
 const emptyNet: Net = { online: 'connecting', slot: 0, ticks: [], tps: 0, slotMs: 0, epoch: 0, epochPct: 0 }
 const state = {
-  page: 'home' as Page, cluster: local.get<ClusterId>('network', 'mainnet'),
+  page: 'home' as Page, cluster: 'mainnet' as ClusterId,
   customRpc: local.get<Partial<Record<ClusterId, string>>>('rpc', {}),
   /** Whether the site has a Mainnet RPC of its own that keeps history. */
   relay: false,
@@ -122,10 +123,9 @@ export async function refresh(quiet = false) {
     if (snap.cluster === c) set({ entries: list, loading: false, listError: '' })
   } catch (e) { if (snap.cluster === c) set({ loading: false, listError: message(e) }) }
 }
-export function setCluster(c: ClusterId) {
-  if (snap.wallet?.test && c !== 'devnet') { set({ wallet: null, balance: null }); toast('The test wallet only works on Devnet, so it was disconnected.') }
-  local.set('network', c)
-  set({ cluster: c, entries: [], reading: Object.fromEntries(Object.entries(snap.reading).filter(([k]) => k.startsWith('sample-'))), balance: null })
+/** Starts over on another RPC. */
+function restart() {
+  set({ entries: [], reading: Object.fromEntries(Object.entries(snap.reading).filter(([k]) => k.startsWith('sample-'))), balance: null })
   goLive(); refresh(); loadBalance()
 }
 export async function setRpc(c: ClusterId, url: string) {
@@ -138,7 +138,7 @@ export async function setRpc(c: ClusterId, url: string) {
   }
   const next = { ...snap.customRpc, [c]: url || undefined }
   local.set('rpc', next); set({ customRpc: next })
-  if (c === snap.cluster) setCluster(c)
+  if (c === snap.cluster) restart()
 }
 
 // ------------------------------------------------------------------ files
@@ -160,13 +160,13 @@ export function read(address: string): Promise<Rebuilt> {
   if (p) return p
   const put = (r: Partial<Reading>) => set({ reading: { ...snap.reading, [address]: { ...(snap.reading[address] ?? { address, have: 0, of: 0, rows: [], done: false, error: '' }), ...r } } })
   put({ error: '', done: false })
-  p = address.startsWith('sample-') ? readSample(address) : readFile(rpc(), address, (have, of, rows) => put({ have, of, rows }))
+  p = address.startsWith('sample-') ? readSample(address) : readFile(rpc(), address, (have, of) => put({ have, of }), items(snap).find(i => i.address === address)?.pieces)
   cache.set(key, p)
   p.then(r => { put({ have: r.entry.pieces, of: r.entry.pieces, rows: r.rows, done: true, owner: r.owner }); if (cache.size > 12) cache.delete(cache.keys().next().value!) },
     e => { cache.delete(key); put({ error: message(e) }) })
   return p
 }
-export const contents = async (address: string) => { const r = await read(address); return { ...r, bytes: r.entry.locked ? r.body : await unpack(r.entry, r.body) } }
+export const contents = async (address: string) => { const r = await read(address); return { ...r, file: r.entry.locked ? r.body : await unpack(r.entry, r.body) } }
 export const linkTo = (address: string) =>
   `${location.href.split('#')[0]}#/f/${address.startsWith('sample-') ? 'sample/' + address.slice(7) : snap.cluster + '/' + address}`
 export async function copy(text: string, what: string) {
@@ -177,10 +177,10 @@ export function closeDialog() {
   set({ dialog: null, droppedFile: null })
 }
 export function go(page: Page, anchor = '') { location.hash = page === 'home' ? '/' : '/' + page + (anchor ? '/' + anchor : '') }
-export function download(bytes: Uint8Array, name: string) {
+export function download(file: Blob, name: string) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' })); a.download = name; a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
+  a.href = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream')); a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 600_000)
 }
 
 // ------------------------------------------------------------------ wallet
@@ -192,12 +192,11 @@ export async function loadBalance() {
 }
 export function useWallet(w: Connected | null) {
   set({ wallet: w, balance: null })
-  local.set('wallet', w ? (w.test ? 'test' : w.name) : '')
+  local.set('wallet', w ? w.name : '')
   loadBalance()
 }
 export function disconnect() { snap.wallet?.disconnect(); useWallet(null) }
 export async function connectNamed(name: string, silent = false) {
-  if (name === 'test') { if (snap.cluster !== 'devnet') setCluster('devnet'); return useWallet(await testWallet()) }
   const w = usable().find(x => x.name === name)
   if (!w) return
   const c = await connect(w, useWallet, silent)
@@ -213,17 +212,17 @@ function drive(job: Job) {
   return write(rpc(job.cluster), snap.directory, job, bump, () => stops.has(job.id)).then(() => {
     if (job.state === 'sealed') {
       toast(`${job.name} is on chain`)
-      job.secret = new Uint8Array(); job.bytes = new Uint8Array()
+      job.secret = new Uint8Array(); job.data = undefined
       jobsDb.del(job.id).catch(() => {})
       loadBalance(); refresh(true)
     }
   })
 }
-export async function publish(draft: Draft, body: Uint8Array, priority: number): Promise<Job> {
+export async function publish(draft: Draft, body: Blob, priority: number): Promise<Job> {
   const w = snap.wallet
   if (!w) throw new Error('Connect a wallet first.')
   const c = snap.cluster, key = await newKey()
-  const job: Job = { ...draft, id: key.address, secret: key.secret, cluster: c, owner: w.address, bytes: body, openSig: '', openSlot: null, done: {}, endSig: '', state: 'funding', priority, created: Date.now(), error: '' }
+  const job: Job = { ...draft, id: key.address, secret: key.secret, cluster: c, owner: w.address, data: body, openSig: '', openSlot: null, mark: new Uint8Array(Math.ceil(draft.pieces / 8)), count: 0, recent: [], endSig: '', state: 'funding', priority, created: Date.now(), error: '' }
   await fund(rpc(c), snap.directory, job, wire => w.sign(wire, clusters[c].chain))
   set({ jobs: [job, ...snap.jobs] })
   loadBalance()
@@ -240,7 +239,7 @@ export async function giveUp(j: Job) {
 }
 export function rowsOf(j: Job): LedgerRow[] {
   const rows: LedgerRow[] = [{ slot: j.openSlot, sig: j.openSig, file: j.name, action: 'Open', size: null, status: j.openSlot ? 'Confirmed' : 'Sent' }]
-  for (const [i, d] of Object.entries(j.done)) rows.push({ slot: d.slot, sig: d.sig, file: j.name, action: `Piece ${+i + 1}`, size: Math.min(PIECE, j.body - +i * PIECE), status: 'Confirmed' })
+  rows.push(...j.recent)
   if (j.endSig) rows.push({ slot: null, sig: j.endSig, file: j.name, action: 'Seal', size: null, status: j.state === 'sealed' ? 'Confirmed' : 'Sent' })
   return rows
 }
@@ -258,7 +257,7 @@ function route() {
   }
   if (a === 'f' && c) {
     if (b === 'sample') return turn('file', { viewing: 'sample-' + c })
-    if (b === 'devnet' || b === 'mainnet') { if (b !== snap.cluster) setCluster(b); return turn('file', { viewing: c }) }
+    if (b === 'mainnet') return turn('file', { viewing: c })
   }
   turn(a === 'docs' || a === 'library' ? a : 'home')
 }
@@ -282,9 +281,10 @@ export async function start() {
     last = now
     if (s.down !== snap.speed.down || s.up !== snap.speed.up) set({ speed: s })
   }, 1000)
+  sweep()
   samples().then(l => set({ samples: l.map(s => s.entry) }))
   jobsDb.all<Job>().then(all => {
-    const keep = all.filter(j => j.openSig ? true : (Date.now() - j.created > 600_000 && jobsDb.del(j.id), false))
+    const keep = all.filter(j => j.cluster in clusters && j.mark).filter(j => j.openSig ? true : (Date.now() - j.created > 600_000 && jobsDb.del(j.id), false))
     set({ jobs: keep }); keep.forEach(j => { if (j.state !== 'paused') drive(j) })
   }).catch(() => {})
   const name = local.get('wallet', '')

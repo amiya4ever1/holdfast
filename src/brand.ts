@@ -20,15 +20,11 @@ export const brand = {
   hidden: [] as string[],
 } as const
 
-export type ClusterId = 'devnet' | 'mainnet'
+export type ClusterId = 'mainnet'
 
 export const clusters: Record<ClusterId, {
   label: string; rpc: string; /** Keeps old transactions, so files can be read back from it. */ keeps: boolean; genesis: string; chain: `solana:${string}`; explorer: string; publicRpc: boolean
 }> = {
-  devnet: {
-    label: 'Devnet', rpc: 'https://api.devnet.solana.com', keeps: true,
-    genesis: 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG', chain: 'solana:devnet', explorer: '?cluster=devnet', publicRpc: true,
-  },
   mainnet: {
     label: 'Mainnet', rpc: 'https://solana-rpc.publicnode.com', keeps: false,
     genesis: '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', chain: 'solana:mainnet', explorer: '', publicRpc: true,
@@ -36,6 +32,9 @@ export const clusters: Record<ClusterId, {
 }
 /** The site's own Mainnet RPC, see api/rpc.js. Used when it says it is ready. */
 export const RELAY = './api/rpc'
-/** Largest file accepted: on the shared public RPC, and on an RPC of your own. */
-export const MAX_PUBLIC = 2_000_000
-export const MAX_CUSTOM = 25_000_000
+/** Largest file accepted, in bytes. */
+export const MAX_FILE = 500_000_000
+/** Files above this are fetched only when the visitor asks, because that takes a while. */
+export const ASK_ABOVE = 20_000_000
+/** What is offered to validators per compute unit, in millionths of a lamport, so that pieces land quickly. */
+export const PRIORITY = 5_000

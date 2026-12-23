@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { brand } from '../brand'
+import { brand, MAX_FILE, PRIORITY } from '../brand'
 import { go, rpc, useApp } from '../state'
 import { ROUNDS } from '../lib/codec'
 import { PIECE, piecesOf } from '../lib/protocol'
@@ -10,10 +10,9 @@ import { explorer, Out } from './bits'
 
 const chapters = [['publish', 'Publish a file'], ['lock', 'Lock a file'], ['cost', 'What it costs'], ['read', 'How reading works'], ['without', 'Without this site'], ['format', 'The format'], ['limits', 'Limits and risks']] as const
 function Cost() {
-  const cluster = useApp(s => s.cluster)
   const [v, setV] = useState(52), [rent, setRent] = useState(329_600)
   useEffect(() => { rpc().rent().then(setRent, () => {}) }, [])
-  const bytes = Math.round(10 ** (3 + v / 100 * 4.4)), n = piecesOf(bytes), q = quote(n, rent, cluster === 'mainnet' ? 5_000 : 0)
+  const bytes = Math.round(10 ** (3 + v / 100 * 5.699)), n = piecesOf(bytes), q = quote(n, rent, PRIORITY)
   return (
     <div className="cost">
       <label className="field"><span>File size: <b>{size(bytes)}</b></span><input type="range" min={0} max={100} value={v} onChange={e => setV(+e.target.value)} /></label>
@@ -41,14 +40,13 @@ export function Docs() {
         <li><b>Watch it go in.</b> That address signs the pieces, seals the file and returns what is left.</li>
       </ol>
       <p>Keep the tab open while a file is written. If it closes, writing goes on when you come back in the same browser. A file you no longer want to finish can be stopped from its menu in the library, and the unspent SOL goes back to you.</p>
-      <p>To try it without spending anything, choose the test wallet. It moves the site to Devnet, where SOL is free.</p>
 
       <h2 id="lock">Lock a file</h2>
       <p>Tick “Lock with a password”. The file, its name and its type are sealed in your browser before anything is sent. Others still see that a locked file exists, how large it is and which wallet paid for it.</p>
       <p>The password goes nowhere, so nobody can reset it. Anyone may try to guess it for as long as the chain exists. Use the generated one, and send it separately from the link.</p>
 
       <h2 id="cost">What it costs</h2>
-      <p>Solana charges 0.000005 SOL for a signature, and every piece needs one. {brand.name} adds nothing. On Mainnet, 0.000002 SOL more per transaction goes to Solana’s validators so that pieces land quickly.</p>
+      <p>Solana charges 0.000005 SOL for a signature, and every piece needs one. {brand.name} adds nothing. A further 0.000002 SOL per transaction goes to Solana’s validators so that pieces land quickly.</p>
       <Cost />
 
       <h2 id="read">How reading works</h2>
@@ -73,13 +71,14 @@ export function Docs() {
         <tr><td><code>hf1 p 17 …</code></td><td>The file’s address</td><td>The number of the piece, counted from 0, and {PIECE} bytes as base64</td></tr>
         <tr><td><code>hf1 seal …</code></td><td>The file’s address</td><td>Address and SHA-256. Returns the rest to the owner</td></tr>
         <tr><td><code>hf1 stop …</code></td><td>The file’s address</td><td>The same, for a file that was given up</td></tr></tbody></table></div>
-      <p>A locked file is <code>HFLOCK 0 1</code>, a 16-byte salt, a 12-byte nonce, then AES-256-GCM over the name, the type and the bytes. The key is PBKDF2 with HMAC-SHA-256 and {ROUNDS.toLocaleString('en')} rounds.</p>
+      <p>A locked file is <code>HFLOCK 0 2</code>, a 16-byte salt, a 7-byte nonce, then the name, the type and the bytes in frames of 1 MiB, each sealed with AES-256-GCM. The nonce of a frame ends in its number and in whether it is the last. The key is PBKDF2 with HMAC-SHA-256 and {ROUNDS.toLocaleString('en')} rounds.</p>
 
       <h2 id="limits">Limits and risks</h2>
       <dl className="qa">
+        <dt>How large can a file be?</dt><dd>{size(MAX_FILE)}. That is about {Math.round(piecesOf(MAX_FILE) / 1000)},000 transactions, so it costs several SOL and takes days on a shared RPC. The calculator above shows both for any size.</dd>
         <dt>Can I delete a file?</dt><dd>No. You can hide it on your device, and the operator of a site can leave it out of the list. The transactions remain.</dd>
-        <dt>Will every RPC find it?</dt><dd>Only those that keep old transactions. Some providers drop history after a few days, and Devnet is reset from time to time. For files that matter, use Mainnet with an archival RPC.</dd>
-        <dt>Why can publishing on Mainnet be switched off?</dt><dd>Reading a file back needs an RPC that keeps old transactions and answers browsers. The free public Mainnet endpoints do not promise both. It works as soon as the owner of the site adds such an RPC, or you set your own in the network settings.</dd>
+        <dt>Will every RPC find it?</dt><dd>Only those that keep old transactions. Some providers drop history after a few days. For files that matter, use an archival RPC.</dd>
+        <dt>Why can publishing be switched off?</dt><dd>Reading a file back needs an RPC that keeps old transactions and answers browsers. The free public Mainnet endpoints do not promise both. It works as soon as the owner of the site adds such an RPC, or you set your own in the network settings.</dd>
         <dt>Where is the file’s key?</dt><dd>In this browser’s storage until the file is sealed, then it is erased. It only ever holds the SOL for that one file. If you clear the storage half way, the file cannot be finished and that SOL is lost.</dd>
         <dt>Can a page I open reach my wallet?</dt><dd>No. It runs in a closed frame without network access. Still, never type a seed phrase into one.</dd>
         <dt>Has this been audited?</dt><dd>No. There is no program of its own to attack, only Solana’s System and Memo programs, but the site’s code has had no outside review.</dd>

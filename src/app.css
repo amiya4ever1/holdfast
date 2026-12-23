@@ -81,8 +81,7 @@ button:disabled { cursor: default }
 .plate span { margin-left: 12px; padding-left: 20px; border-left: 1px solid rgba(255, 244, 232, .4) }
 
 /* home sections */
-.weigh, .pulse, .shelf, .tamper, .asked { padding-block: clamp(80px, 10vw, 150px) }
-.pulse { padding-top: 0 }
+.weigh, .shelf, .tamper, .asked { padding-block: clamp(80px, 10vw, 150px) }
 .scale-pad { display: grid; gap: 28px; padding: clamp(18px, 2.400vw, 34px); background: var(--panel); border-radius: 10px }
 .scale-pad > .btn { justify-self: start }
 .pad { display: grid; gap: 4px; place-content: center; text-align: center; min-height: 150px; border: 2px dashed rgba(255, 226, 200, .38); border-radius: 6px; padding: 20px; transition: background .15s, border-color .15s; overflow-wrap: anywhere }
@@ -94,7 +93,6 @@ button:disabled { cursor: default }
 .readout dt { color: var(--mute); font-size: 17px }
 .readout dd { font: 800 clamp(44px, 5vw, 72px)/.95 var(--head); font-variant-numeric: tabular-nums }
 .readout small { font: 500 17px var(--body); color: var(--mute); margin-left: 7px }
-.line { display: block; width: 100%; height: 250px; margin-bottom: 36px }
 .quiet { color: var(--mute) }
 .shelf { padding-top: 0 }
 .shelf > .btn { margin-top: 30px }
@@ -214,6 +212,7 @@ input::placeholder { color: var(--mute); opacity: 1 }
 .details .mono { font-size: 15px }
 .ledger { margin-top: 64px }
 .ledger h2 { font-size: 44px; margin-bottom: 18px }
+.ledger h2 small { font: 500 17px var(--body); color: var(--mute); margin-left: 14px }
 .rows { height: 342px; overflow: auto; border-top: 1px solid var(--line) }
 .rows > div { position: relative }
 .lr { display: grid; grid-template-columns: 130px minmax(0, 1fr) 110px 80px; gap: 20px; align-items: center; height: 38px; font-size: 16px }
@@ -237,7 +236,7 @@ input::placeholder { color: var(--mute); opacity: 1 }
 .drop { display: flex; align-items: center; gap: 16px; padding: 20px; border: 2px dashed rgba(255, 226, 200, .38); border-radius: 8px; overflow-wrap: anywhere }
 .drop:hover, .drop.over { border-color: var(--coral); background: rgba(255, 107, 74, .1) }
 .drop.has { border-style: solid; border-color: var(--line) }
-.drop small, .seg small, .wallets small { display: block; color: var(--mute); font-size: 15px }
+.drop small, .wallets small { display: block; color: var(--mute); font-size: 15px }
 .field { display: grid; gap: 7px }
 .field > span:first-child { font-weight: 600 }
 .dialog input:not([type=checkbox]), .unlock input { width: 100%; height: 50px; padding: 0 14px; background: rgba(4, 13, 23, .38); border: 1px solid var(--line); border-radius: 6px }
@@ -261,10 +260,6 @@ input[type=range] { width: 100%; accent-color: var(--coral); height: 34px }
 .balance { font: 800 64px/1 var(--head) }
 .balance span { font: 500 18px var(--body); color: var(--mute) }
 .addr { overflow-wrap: anywhere }
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
-.seg button { padding: 14px 18px; border-radius: 8px; background: rgba(255, 236, 218, .1); font-weight: 650; font-size: 19px }
-.seg [aria-checked=true] { background: var(--text); color: var(--night) }
-.seg [aria-checked=true] small { color: #3c5266 }
 .dialog-in form { display: grid; gap: 14px }
 .dialog-in .body form { padding: 0 }
 

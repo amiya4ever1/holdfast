@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
-import { clusters } from '../brand'
+import { ASK_ABOVE, clusters } from '../brand'
 import { contents, copy, download, get, giveUp, items, keeps, linkTo, message, pause, refresh, resume, rpc, saveFolders, set, toast, useApp, view, type Filter, type Item } from '../state'
 import { date, kindNames, kindOf, size, span, type Kind } from '../lib/kinds'
 import { local } from '../lib/store'
+import { has } from '../lib/writer'
 import { Icon } from './icons'
 import { Pieces } from './bits'
 import { Notice } from './Home'
 
 export const kind = (i: Item) => kindOf(i.type, i.name, i.locked)
 export async function fetchAndSave(i: Item) {
-  if (i.locked) return view(i.address)
-  try { const c = await contents(i.address); download(c.bytes, i.name) } catch (e) { toast(message(e), true) }
+  if (i.locked || i.pieces * 744 > ASK_ABOVE) return view(i.address)
+  try { const c = await contents(i.address); download(c.file, i.name) } catch (e) { toast(message(e), true) }
 }
 export const useItems = () => {
   const s = useApp(x => x)
@@ -21,8 +22,8 @@ const one: Record<Kind, string> = { video: 'Video', audio: 'Audio', image: 'Imag
 function State({ i }: { i: Item }) {
   const r = useApp(s => s.reading[i.address]), j = i.job
   if (j && (j.state === 'writing' || j.state === 'paused' || j.state === 'funding')) {
-    const n = Object.keys(j.done).length, pct = Math.floor(n / j.pieces * 100)
-    return <div className="state writing"><Pieces total={j.pieces} have={k => !!j.done[k]} tone="write" cell={10} gap={1} />
+    const n = j.count, pct = Math.floor(n / j.pieces * 100)
+    return <div className="state writing"><Pieces total={j.pieces} have={k => has(j, k)} tone="write" cell={10} gap={1} />
       <span>{j.state === 'paused' ? `Paused at ${pct}%` : n === j.pieces ? 'Sealing' : `Writing ${pct}%, ${span((j.pieces - n) * rpc(j.cluster).pace)} left`}</span></div>
   }
   if (r && !r.done && !r.error && r.of) return <div className="state"><Pieces total={r.of} have={r.have} cell={10} gap={1} /><span>Reading {Math.floor(r.have / r.of * 100)}%</span></div>

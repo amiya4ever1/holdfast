@@ -16,6 +16,7 @@
     "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
     "@fontsource-variable/spline-sans-mono": "^5.3.1",
     "@noble/ed25519": "^3.3.0",
+    "@noble/hashes": "^2.5.1",
     "@scure/base": "^2.5.1",
     "@wallet-standard/app": "^1.1.1",
     "react": "^19.3.1",

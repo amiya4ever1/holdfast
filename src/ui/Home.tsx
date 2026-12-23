@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { brand, clusters } from '../brand'
+import { brand, MAX_FILE } from '../brand'
 import { keeps, set, useApp } from '../state'
 import { hex, sha256 } from '../lib/codec'
 import { size, sol, span } from '../lib/kinds'
@@ -11,23 +11,22 @@ import { Story } from './Story'
 
 /** Drop a file, get the real price. Nothing is sent anywhere. */
 function Weigh() {
-  const cluster = useApp(s => s.cluster)
   const [file, setFile] = useState<File | null>(null), [over, setOver] = useState(false)
   const pick = useRef<HTMLInputElement>(null)
-  const { plan, price, seconds, error, max } = usePlan(file, file?.name ?? '')
+  const { plan, price, seconds, error } = usePlan(file, file?.name ?? '')
   return (
     <section className="weigh wrap">
       <div className="intro"><h2>Weigh your own file</h2><p>Drop one here to see how many pieces it makes and what the trip costs right now. It stays on your device until you sign.</p></div>
       <div className={`scale-pad ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setFile(f) }}>
         <button className="pad" onClick={() => pick.current!.click()}>
-          {file ? <><b>{file.name}</b><span>{size(file.size)}. Press to weigh another.</span></> : <><b>Drop a file, or press to choose</b><span>Any kind, up to {size(max)}</span></>}
+          {file ? <><b>{file.name}</b><span>{size(file.size)}. Press to weigh another.</span></> : <><b>Drop a file, or press to choose</b><span>Any kind, up to {size(MAX_FILE)}</span></>}
         </button>
         <input ref={pick} type="file" hidden onChange={e => { const f = e.target.files?.[0]; if (f) setFile(f) }} />
         {file && !error && <div className="field-of"><Pieces total={plan?.pieces ?? 1} have={plan ? plan.pieces : 0} tone="write" fit /></div>}
         {error && <p className="warn">{error}</p>}
         {file && !error && <dl className="readout">
           <div><dt>Pieces</dt><dd>{plan ? plan.pieces.toLocaleString('en') : '…'}</dd></div>
-          <div><dt>Network fees</dt><dd>{price ? sol(price.fees) : '…'}<small>{cluster === 'devnet' ? 'test SOL' : 'SOL'}</small></dd></div>
+          <div><dt>Network fees</dt><dd>{price ? sol(price.fees) : '…'}<small>SOL</small></dd></div>
           <div><dt>Time to write</dt><dd>{plan ? span(seconds) : '…'}</dd></div>
         </dl>}
         {file && plan && <button className="btn main" onClick={() => set({ droppedFile: file, dialog: 'publish' })}>Publish this file</button>}
@@ -36,49 +35,6 @@ function Weigh() {
   )
 }
 
-/** Every wagon is one slot, as this browser received it. Its height is the time since the slot before. */
-function Line() {
-  const ref = useRef<HTMLCanvasElement>(null), ticks = useApp(s => s.net.ticks)
-  useEffect(() => {
-    const c = ref.current!
-    const draw = () => {
-      const w = c.clientWidth, h = c.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (!w) return
-      c.width = w * r; c.height = h * r
-      const x = c.getContext('2d')!; x.scale(r, r)
-      const st = getComputedStyle(c), v = (k: string) => st.getPropertyValue(k)
-      const y = (ms: number) => h - 22 - Math.min(1, ms / 1200) * (h - 34), step = w < 600 ? 13 : 18
-      x.font = '12px "Spline Sans Mono Variable", monospace'
-      for (const ms of [400, 800]) { x.fillStyle = v('--line'); x.fillRect(56, Math.round(y(ms)), w, 1); x.fillStyle = v('--mute'); x.fillText(ms + ' ms', 0, y(ms) + 4) }
-      const n = Math.floor((w - 62) / step), list = ticks.slice(-n)
-      list.forEach((t, i) => {
-        const px = w - (list.length - i) * step, top = y(t.ms)
-        x.fillStyle = i === list.length - 1 ? v('--coral') : t.ms > 800 ? v('--peach') : v('--teal')
-        x.fillRect(px, top, step - 3, h - 22 - top)
-        x.fillStyle = 'rgba(0,0,0,.16)'; for (let k = 3; k < step - 4; k += 4) x.fillRect(px + k, top + 3, 1, Math.max(0, h - 28 - top))
-        if (t.slot % 10 === 0 && px > 60 && px < w - 40) { x.fillStyle = v('--mute'); x.fillText(String(t.slot).slice(-4), px, h - 4) }
-      })
-    }
-    draw(); const o = new ResizeObserver(draw); o.observe(c); return () => o.disconnect()
-  }, [ticks])
-  return <canvas ref={ref} className="line" role="img" aria-label="Time between the latest Solana slots" />
-}
-function Live() {
-  const { net, cluster, entries, customRpc, relay } = useApp(s => s)
-  const recent = net.ticks.slice(-40), avg = recent.length ? recent.reduce((n, t) => n + t.ms, 0) / recent.length : net.slotMs
-  return (
-    <section className="pulse wrap">
-      <div className="intro"><h2>{clusters[cluster].label}, as it goes by</h2><p>Each wagon is a slot reaching your browser. The taller it is, the longer the wait for it.</p></div>
-      {net.ticks.length ? <Line /> : <p className="quiet line">{net.online === 'offline' ? 'Solana cannot be reached from here.' : 'Waiting for the next slots…'}</p>}
-      <dl className="readout">
-        <div><dt>Slot</dt><dd>{net.slot ? net.slot.toLocaleString('en') : '…'}</dd></div>
-        <div><dt>Between slots</dt><dd>{avg ? Math.round(avg) : '…'}<small>ms</small></dd></div>
-        <div><dt>Transactions a second</dt><dd>{net.tps ? Math.round(net.tps).toLocaleString('en') : '…'}</dd></div>
-        <div><dt>Epoch {net.epoch || ''}</dt><dd>{net.epoch ? Math.floor(net.epochPct * 100) : '…'}<small>% through</small></dd></div>
-        {keeps({ customRpc, relay }, cluster) && <div><dt>Files in the directory</dt><dd>{entries.filter(e => e.status !== 'stopped').length.toLocaleString('en')}</dd></div>}
-      </dl>
-    </section>
-  )
-}
 function Shelf() {
   const all = useItems()
   return (
@@ -147,13 +103,13 @@ function Asked() {
     </section>
   )
 }
-/** Mainnet files need one thing the public endpoint lacks. Said plainly, where people would look for it. */
+/** Files need one thing the public endpoint lacks. Said plainly, where people would look for it. */
 export const Notice = () => {
   const s = useApp(x => x)
   if (keeps(s, s.cluster)) return null
-  return <div className="notice"><p><b>Publishing on Mainnet is not switched on here yet.</b> Slots, prices, wallets and balances are live from Mainnet. Files also need an RPC that keeps old transactions, and the public one in use does not promise that.</p>
+  return <div className="notice"><p><b>Publishing is not switched on here yet.</b> Slots, prices, wallets and balances are live. Files also need an RPC that keeps old transactions, and the public one in use does not promise that.</p>
     <div className="row"><button className="btn" onClick={() => set({ dialog: 'settings' })}>Use my own RPC</button></div></div>
 }
 export function Home() {
-  return <><Story /><Weigh /><Live /><Shelf /><Outage /><Tamper /><Asked /></>
+  return <><Story /><Weigh /><Shelf /><Outage /><Tamper /><Asked /></>
 }

@@ -7,14 +7,14 @@ import { size } from './lib/kinds'
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const say = (t: string, bad = false) => { $('say').textContent = t; $('say').className = bad ? 'bad' : '' }
 const input = (id: string) => $<HTMLInputElement>(id)
-input('rpc').value = clusters.devnet.rpc
+input('rpc').value = clusters.mainnet.rpc
 // Opened from the site, it starts with the site's own Mainnet RPC if there is one.
 if (location.protocol.startsWith('http')) fetch(RELAY).then(r => r.json()).then(j => { if (j.ready) input('rpc').value = new URL(RELAY, location.href).href }).catch(() => {})
 const rpc = () => { const u = input('rpc').value.trim(); return new Rpc(u, u.endsWith('/api/rpc') || Object.values(clusters).some(c => c.rpc === u)) }
 const guard = (f: () => Promise<void>) => async (e?: Event) => { e?.preventDefault(); try { await f() } catch (x) { say((x as Error).message, true) } }
-function save(bytes: Uint8Array, name: string) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/octet-stream' })); a.download = name; a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
+function save(file: Blob, name: string) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream')); a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 600_000)
 }
 async function fetchFile() {
   const a = input('file').value.trim().split('/').pop()!
@@ -23,7 +23,7 @@ async function fetchFile() {
   if (r.entry.locked) {
     const p = input('pass').value
     if (!p) { say('This file is locked. Type its password, then press Rebuild again.', true); input('pass').focus(); return }
-    const u = await unlock(r.body, p); save(u.bytes, u.name)
+    const u = await unlock(r.body, p); save(u.file, u.name)
     return say(`Saved ${u.name}. SHA-256 matches.`)
   }
   save(await unpack(r.entry, r.body), r.entry.name)

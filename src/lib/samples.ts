@@ -5,9 +5,9 @@ import still from '../samples/still-water.webp?url'
 import drift from '../samples/drift.html?raw'
 import notes from '../samples/waybill.txt?raw'
 import letter from '../samples/letter.txt?raw'
-import { gzip, hex, lock, sha256 } from './codec'
+import { gzip, hashOf, hex, lock, sha256 } from './codec'
 import { base64, concat } from './tx'
-import { pieceAt, piecesOf, type Entry, type LedgerRow } from './protocol'
+import { PIECE, piecesOf, type Entry, type LedgerRow } from './protocol'
 
 export const SAMPLE_PASSWORD = 'last-wagon-at-dusk-42'
 const text = (s: string) => async () => new TextEncoder().encode(s)
@@ -26,9 +26,10 @@ export const samples = () => cache ??= Promise.all(([
 ] as const).map(async ([id, name, type, load]): Promise<Sample> => {
   const raw = await load()
   const locked = id === 'locked'
-  let body = raw, gz = false
-  if (locked) body = await lock(raw, 'Letter.txt', 'text/plain', SAMPLE_PASSWORD)
-  else { const z = await gzip(raw); if (z.length < raw.length * 0.95) { body = z; gz = true } }
+  const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer()), blob = new Blob([raw as BlobPart])
+  let body: Uint8Array = raw, gz = false
+  if (locked) body = await bytes(await lock(blob, 'Letter.txt', 'text/plain', SAMPLE_PASSWORD))
+  else { const z = await bytes(await gzip(blob)); if (z.length < raw.length * 0.95) { body = z; gz = true } }
   return {
     body, entry: {
       address: 'sample-' + id, name, type, size: locked ? body.length : raw.length, body: body.length, pieces: piecesOf(body.length), hash: hex(await sha256(body)),
@@ -41,11 +42,11 @@ export async function readSample(address: string) {
   if (!s) throw new Error('There is no such sample.')
   const rows: LedgerRow[] = [], parts: Uint8Array[] = []
   for (let i = 0; i < s.entry.pieces; i++) {
-    const memo = base64.encode(pieceAt(s.body, i)), piece = base64.decode(memo)
+    const memo = base64.encode(s.body.subarray(i * PIECE, (i + 1) * PIECE)), piece = base64.decode(memo)
     parts.push(piece)
     rows.push({ slot: null, sig: hex(await sha256(piece)), file: s.entry.name, action: `Piece ${i + 1}`, size: piece.length, status: 'Joined', local: true })
   }
-  const body = concat(...parts)
-  if (hex(await sha256(body)) !== s.entry.hash) throw new Error('The rebuilt bytes do not match.')
+  const body = new Blob([concat(...parts) as BlobPart])
+  if (await hashOf(body) !== s.entry.hash) throw new Error('The rebuilt bytes do not match.')
   return { entry: s.entry, owner: '', body, rows }
 }

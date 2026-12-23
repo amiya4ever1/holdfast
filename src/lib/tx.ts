@@ -64,7 +64,6 @@ export async function newKey() {
   const secret = crypto.getRandomValues(new Uint8Array(32))
   return { secret, address: base58.encode(await ed.getPublicKeyAsync(secret)) }
 }
-export const addressOf = async (secret: Uint8Array) => base58.encode(await ed.getPublicKeyAsync(secret))
 export const isAddress = (s: string) => { try { return base58.decode(s).length === 32 } catch { return false } }
 
 /** Reads fee payer and memo texts out of a wire transaction (legacy or v0). */

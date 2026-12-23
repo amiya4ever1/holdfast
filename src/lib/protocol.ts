@@ -8,15 +8,16 @@
  *   stop   the same as seal for a file that was given up.
  */
 import { base64, parseWire, base58 } from './tx'
-import { gunzip, hex, sha256 } from './codec'
+import { gunzip, hashOf, sha256 } from './codec'
+import { scratch, type Scratch } from './scratch'
 import type { Rpc, SigInfo } from './rpc'
 
 export const TAG = 'hf1'
 export const PIECE = 744
 export const FEE = 5000
-/** The Memo program checks every byte as text: a full piece takes 353,811 units on Devnet. */
+/** The Memo program checks every byte as text: a full piece takes 353,811 units. */
 export const UNITS = 400_000
-export const MAX_READ = 64_000_000
+export const MAX_READ = 600_000_000
 
 export interface Entry {
   address: string; name: string; type: string
@@ -35,7 +36,7 @@ export const endMemo = (kind: 'seal' | 'stop', address: string, hash: string) =>
 
 export const directoryAddress = async (seed: string) => base58.encode(await sha256(new TextEncoder().encode(seed)))
 export const piecesOf = (n: number) => Math.ceil(n / PIECE)
-export const pieceAt = (body: Uint8Array, i: number) => body.subarray(i * PIECE, (i + 1) * PIECE)
+export const pieceSize = (e: Pick<Entry, 'body'>, i: number) => Math.min(PIECE, e.body - i * PIECE)
 
 /** Names come from strangers: no control or direction-changing characters, and a sane length. */
 export const cleanName = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 120) || 'Untitled'
@@ -56,7 +57,7 @@ function parseOpen(text: string, info: { slot: number; blockTime: number | null;
 }
 
 /** Some RPCs leave the memo out of the list. Then the transaction itself is asked. */
-async function memoOf(rpc: Rpc, s: SigInfo) {
+export async function memoOf(rpc: Rpc, s: SigInfo) {
   if (s.memo != null) return s.memo
   const tx = await rpc.transaction(s.signature)
   return tx ? parseWire(base64.decode(tx.transaction[0])).memos.join('; ') : ''
@@ -93,70 +94,96 @@ export async function readDirectory(rpc: Rpc, directory: string): Promise<Entry[
   return [...files.values()].reverse()
 }
 
-export interface Rebuilt { entry: Entry; owner: string; body: Uint8Array; rows: LedgerRow[] }
+export interface Rebuilt { entry: Entry; owner: string; body: Blob; rows: LedgerRow[] }
+/** The table of a file lists this many pieces. A large file has hundreds of thousands. */
+export const ROWS = 2000
+/** Pieces gathered in memory before they are handed to the browser as a Blob. */
+const SPAN = 1024
 
-/** Rebuilds a file from nothing but its address and an RPC. */
-export async function readFile(rpc: Rpc, address: string, onProgress?: (have: number, of: number, rows: LedgerRow[]) => void): Promise<Rebuilt> {
-  const list = await pages(rpc, address, 100_000)
-  if (!list.length) throw new Error('No file was found at this address on this network.')
-  let entry: Entry | null = null, owner = ''
-  const found = new Map<number, { data: string; s: SigInfo }[]>()
-  const rows: LedgerRow[] = []
-  let have = 0
-  for (const s of list) {
-    const text = await memoOf(rpc, s)
-    if (!entry) {
-      const e = parseOpen(text, s)
-      if (e?.address === address) {
-        const tx = await rpc.transaction(s.signature)
-        owner = tx ? parseWire(base64.decode(tx.transaction[0])).payer : ''
-        entry = e
-        if (e.body > MAX_READ) throw new Error('This file is too large to open in a browser.')
-        rows.push({ slot: s.slot, sig: s.signature, file: e.name, action: 'Open', size: null, status: 'Read' })
-      }
-      continue
+/** Rebuilds a file from nothing but its address and an RPC. The RPC tells the newest first, so the entry comes last. */
+export async function readFile(rpc: Rpc, address: string, onProgress?: (have: number, of: number) => void, expected = 0): Promise<Rebuilt> {
+  let entry: Entry | null = null, end: LedgerRow | null = null, status: Entry['status'] = 'writing', have = 0, of = expected
+  const sigs: string[] = [], slots: number[] = [], room = Math.ceil(MAX_READ / PIECE)
+  /** Pieces are gathered here a run at a time, then put in the scratch file. */
+  const spans = new Map<number, { bytes: Uint8Array<ArrayBuffer>; n: number }>()
+  let out: Scratch | null = null
+  const flush = async (k: number) => { out ??= await scratch(of * PIECE); await out.write(k * SPAN * PIECE, spans.get(k)!.bytes); spans.delete(k) }
+  /** Lengths and checksums of the pieces, and the transactions of those written more than once with different bytes. */
+  const lengths = new Uint16Array(room), sums = new Uint32Array(room), rivals = new Map<number, string[]>()
+  const [salt, odd] = crypto.getRandomValues(new Uint32Array(2)), mix = odd | 1
+  async function take(i: number, bytes: Uint8Array, s: SigInfo) {
+    let sum = salt; for (const b of bytes) { sum = Math.imul(sum ^ b, mix); sum ^= sum >>> 15 }
+    sum >>>= 0
+    if (sigs[i]) {
+      if (lengths[i] !== bytes.length || sums[i] !== sum) rivals.set(i, [...(rivals.get(i) ?? [sigs[i]]), s.signature])
+      return
     }
-    const m = text.match(/hf1 p (\d+) ([A-Za-z0-9+/=]+)/)
-    if (m) {
-      const i = +m[1]
-      if (i >= entry.pieces) continue
-      const at = found.get(i)
-      if (!at) { found.set(i, [{ data: m[2], s }]); have++ } else { if (at.every(c => c.data !== m[2])) at.push({ data: m[2], s }); continue }
-      rows.push({ slot: s.slot, sig: s.signature, file: entry.name, action: `Piece ${i + 1}`, size: Math.min(PIECE, entry.body - i * PIECE), status: 'Read' })
-      if (have % 40 === 0) { onProgress?.(have, entry.pieces, rows.slice()); await new Promise(r => setTimeout(r)) }
-    } else if (/hf1 (seal|stop) /.test(text)) {
-      const seal = text.includes('hf1 seal')
-      rows.push({ slot: s.slot, sig: s.signature, file: entry.name, action: seal ? 'Seal' : 'Stop', size: null, status: 'Read' })
-      entry.status = seal ? 'sealed' : 'stopped'
-    }
+    const k = Math.floor(i / SPAN)
+    if (!spans.has(k)) spans.set(k, { bytes: new Uint8Array(SPAN * PIECE), n: 0 })
+    const span = spans.get(k)!
+    span.bytes.set(bytes, (i % SPAN) * PIECE)
+    sigs[i] = s.signature; slots[i] = s.slot; lengths[i] = bytes.length; sums[i] = sum; have++; of = Math.max(of, i + 1)
+    if (++span.n === SPAN) await flush(k)
   }
+
+  let any = false
+  for (let before: string | undefined; ;) {
+    const page = await rpc.signatures(address, before)
+    any ||= page.length > 0
+    for (const [n, s] of page.entries()) {
+      if (s.err) continue
+      const text = await memoOf(rpc, s), m = text.match(/hf1 p (\d+) ([A-Za-z0-9+/=]+)/)
+      if (m) {
+        if (+m[1] < room && m[2].length <= 992) { let b; try { b = base64.decode(m[2]) } catch { continue } if (b.length) await take(+m[1], b, s) }
+      } else {
+        const e = parseOpen(text, s)
+        // Several may claim the address. The first one ever written counts.
+        if (e?.address === address) entry = e
+        else if (/hf1 (seal|stop) /.test(text)) {
+          status = text.includes('hf1 seal') ? 'sealed' : 'stopped'
+          end = { slot: s.slot, sig: s.signature, file: '', action: status === 'sealed' ? 'Seal' : 'Stop', size: null, status: 'Read' }
+        }
+      }
+      if (n % 100 === 0) { onProgress?.(have, of); await new Promise(r => setTimeout(r)) }
+    }
+    if (page.length < 1000) break
+    before = page[page.length - 1].signature
+  }
+  if (!any) throw new Error('No file was found at this address.')
   if (!entry) throw new Error('This address holds no file entry.')
-  onProgress?.(have, entry.pieces, rows.slice())
-  if (have < entry.pieces) throw new Error(`Only ${have} of ${entry.pieces} pieces are on chain. The file was never finished, or this RPC does not keep its history.`)
-  const build = async (pick: (c: { data: string; s: SigInfo }[]) => string) => {
-    const body = new Uint8Array(entry!.body)
-    for (let i = 0; i < entry!.pieces; i++) {
-      const b = base64.decode(pick(found.get(i)!))
-      if (b.length !== pieceAt(body, i).length) return null
-      body.set(b, i * PIECE)
-    }
-    return hex(await sha256(body)) === entry!.hash ? body : null
+  const e: Entry = { ...(entry as Entry), status }
+  if (e.body > MAX_READ) throw new Error('This file is too large to open in a browser.')
+  have = 0; for (let i = 0; i < e.pieces; i++) if (sigs[i]) have++
+  onProgress?.(have, e.pieces)
+  if (have < e.pieces) throw new Error(`Only ${have} of ${e.pieces} pieces are on chain. The file was never finished, or this RPC does not keep its history.`)
+
+  for (const k of [...spans.keys()]) await flush(k)
+  const build = async () => {
+    for (let i = 0; i < e.pieces; i++) if (lengths[i] !== pieceSize(e, i)) return null
+    const body = await out!.blob(e.body)
+    return body.size === e.body && await hashOf(body) === e.hash ? body : null
   }
-  let body = await build(c => c[0].data).catch(() => null)
-  if (!body) {
+  let body = await build()
+  if (!body && rivals.size) {
     // Anyone can mention an address. Keep only pieces the file's own key signed.
-    const total = [...found.values()].reduce((n, c) => n + c.length, 0)
-    if (total > entry.pieces) {
-      for (const [i, c] of found) if (c.length > 1) {
-        const own = []
-        for (const x of c) { const tx = await rpc.transaction(x.s.signature); if (tx && parseWire(base64.decode(tx.transaction[0])).payer === address) own.push(x) }
-        if (own.length) found.set(i, own)
-      }
-      body = await build(c => c[0].data).catch(() => null)
+    for (const [i, all] of rivals) for (const sig of all) {
+      const tx = i < e.pieces ? await rpc.transaction(sig) : null, wire = tx && parseWire(base64.decode(tx.transaction[0]))
+      const m = wire?.payer === address && wire.memos.join('; ').match(/hf1 p (\d+) ([A-Za-z0-9+/=]+)/)
+      const bytes = m && +m[1] === i ? base64.decode(m[2]) : null
+      if (bytes?.length !== pieceSize(e, i)) continue
+      await out!.write(i * PIECE, new Uint8Array(bytes))
+      lengths[i] = bytes.length; sigs[i] = sig
+      break
     }
+    body = await build()
   }
   if (!body) throw new Error('The rebuilt bytes do not match the SHA-256 in the entry. The file was not opened.')
-  return { entry, owner, body, rows }
+  const tx = await rpc.transaction(e.openSig), owner = tx ? parseWire(base64.decode(tx.transaction[0])).payer : ''
+  const row = { file: e.name, status: 'Read' }
+  const rows: LedgerRow[] = [{ ...row, slot: e.slot, sig: e.openSig, action: 'Open', size: null }]
+  for (let i = 0; i < Math.min(ROWS, e.pieces); i++) rows.push({ ...row, slot: slots[i], sig: sigs[i], action: `Piece ${i + 1}`, size: pieceSize(e, i) })
+  if (end) rows.push(end)
+  return { entry: e, owner, body, rows }
 }
 
-export const unpack = async (e: Entry, body: Uint8Array) => (e.gz ? gunzip(body, Math.min(MAX_READ, e.size + 1)) : body)
+export const unpack = async (e: Entry, body: Blob) => (e.gz ? gunzip(body, Math.min(MAX_READ, e.size + 1)) : body)

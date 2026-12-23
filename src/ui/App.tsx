@@ -55,8 +55,8 @@ function Working() {
   const { jobs, cluster } = useApp(s => s)
   const j = jobs.find(j => j.state === 'writing' && j.cluster === cluster)
   if (!j) return null
-  const n = Object.keys(j.done).length
-  return <button className="working" onClick={() => go('library')}><span>Writing {j.name}</span><i><b style={{ width: `${n / j.pieces * 100}%` }} /></i><span className="mono">{n}/{j.pieces}</span></button>
+  const n = j.count
+  return <button className="working" onClick={() => go('library')}><span>Writing {j.name}</span><i><b style={{ width: `${n / j.pieces * 100}%` }} /></i><span className="mono">{n.toLocaleString('en')}/{j.pieces.toLocaleString('en')}</span></button>
 }
 export function App() {
   const { page, dialog, toasts } = useApp(s => s)
