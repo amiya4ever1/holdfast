@@ -1,0 +1,33 @@
+{
+  "name": "holdfast",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build && vite build --mode reader",
+    "single": "vite build --mode single && vite build --mode reader --outDir dist-single",
+    "preview": "vite preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/martian-mono": "^5.3.1",
+    "@noble/ed25519": "^3.3.0",
+    "@scure/base": "^2.5.1",
+    "@wallet-standard/app": "^1.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@wallet-standard/base": "^1.1.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "type": "module"
+}

@@ -1,0 +1,6 @@
+You have the password, so your browser could open this.
+
+Everyone else sees a locked file, its size, and noise.
+
+The password was turned into a key on this device (PBKDF2, 600,000 rounds)
+and the key opened an AES-256-GCM seal. Neither ever left this page.

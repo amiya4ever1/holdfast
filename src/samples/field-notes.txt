@@ -1,0 +1,15 @@
+FIELD NOTES
+
+A holdfast is the part of a kelp that grips the rock. It is not a root.
+It takes nothing from the stone. It only refuses to let go.
+
+This file is a sample. It was cut into pieces small enough to ride in a
+Solana transaction, joined again in your browser, and compared with the
+SHA-256 written down before the cut. If one letter had changed on the way,
+you would be reading an error instead of this sentence.
+
+Three things to try:
+
+  1. Open Drift and hold the space bar.
+  2. Open the locked sample. The password is: stone-and-kelp-42
+  3. Connect a wallet on Devnet and publish something of your own.
