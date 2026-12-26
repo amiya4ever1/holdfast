@@ -152,7 +152,11 @@ button:disabled { cursor: default }
 /* foot */
 .foot { background: var(--deep); padding-block: 64px 72px; margin-top: 100px; font-size: 17px }
 .foot.at-home { margin-top: 0 }
-.foot .wrap { display: grid; grid-template-columns: 1.300fr .7fr 1.200fr; gap: 40px }
+.foot .wrap:not(.ca) { display: grid; grid-template-columns: 1.300fr .7fr 1.200fr; gap: 40px }
+.foot .ca { margin-top: 44px }
+.contract { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; color: var(--mute); font-size: 17px }
+.say .contract { margin-top: 22px; gap: 8px 14px; font-size: 16px; color: inherit }
+.contract code { color: var(--text); overflow-wrap: anywhere; min-width: 0 }
 .foot .fname { font: 800 44px/1 var(--head); margin: 14px 0 8px; color: var(--text) }
 .foot p { color: var(--mute); max-width: 26em; margin-bottom: 14px }
 .foot .wrap > div:nth-child(2) { display: grid; gap: 10px; align-content: start; justify-items: start }
@@ -302,7 +306,7 @@ td:first-child, td:nth-child(2) { white-space: nowrap }
   .net .mono, .walletbtn .bal { display: none }
   .split-view { grid-template-columns: minmax(0, 1fr); gap: 28px }
   .docs { grid-template-columns: minmax(0, 1fr) } .docs > nav { position: static; display: flex; flex-wrap: wrap; gap: 0 22px }
-  .foot .wrap { grid-template-columns: 1fr 1fr }
+  .foot .wrap:not(.ca) { grid-template-columns: 1fr 1fr }
   .say:not(.s0) { grid-template-columns: minmax(0, 560px) }
 }
 @media (max-width: 720px) {
@@ -325,7 +329,7 @@ td:first-child, td:nth-child(2) { white-space: nowrap }
   .library, .file, .docs { padding-top: 96px }
   .viewer { min-height: 280px }
   .lr { grid-template-columns: minmax(0, 1fr) 84px 66px; gap: 12px } .lr > :first-child { display: none }
-  .foot .wrap { grid-template-columns: minmax(0, 1fr) }
+  .foot .wrap:not(.ca) { grid-template-columns: minmax(0, 1fr) }
   .hashes { grid-template-columns: minmax(0, 1fr) } .hashes code + span { margin-top: 8px }
   .dialog header { padding-left: 20px } .dialog .body { padding-inline: 20px } .dialog footer { padding-inline: 20px }
   .dialog footer .btn { flex: 1 } .who { flex-basis: 100% }
@@ -342,3 +346,11 @@ aside > .dim { padding-bottom: 18px }
 }
 .top nav .xlink { display: grid; place-items: center }
 @media (max-width: 720px) { .top nav .xlink { justify-content: start } .xlink .icon { width: 32px; height: 32px } }
+@media (max-width: 720px) {
+  .s0 .row { gap: 10px } .s0 .btn.large { min-height: 50px; padding-inline: 16px; font-size: 17px }
+  .say .contract { margin-top: 16px; font-size: 15px } .say .contract code { font-size: 13px }
+}
+@media (max-width: 720px) and (max-height: 620px) {
+  .plate { display: none } .say { padding-bottom: 24px } .s0 h1 { font-size: 46px } .s0 p { font-size: 16px }
+}
+@media (min-width: 721px) and (max-height: 700px) { .s0 h1 { font-size: 84px } }

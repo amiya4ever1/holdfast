@@ -8,8 +8,8 @@ export const brand = {
   tagline: 'Files that ride on Solana',
   /** Shown at the top and foot of the site. Leave a value empty to hide it. */
   links: { x: 'https://x.com/tryholdfastsol', telegram: '', github: '', reportEmail: '' },
-  /** Optional project token. The panel stays hidden until an address is set. */
-  token: { symbol: '', mint: '', url: '' },
+  /** Optional project token, shown on the home page and at the foot. Hidden while the address is empty. */
+  token: { symbol: '', mint: '9heuurTL2692NwwNSxdCxoFfZVXX3EKm7vE9DzYBpump', url: '' },
   /**
    * The public directory is every transaction that mentions one address. The
    * address is the SHA-256 of this text, so nobody holds a key for it.

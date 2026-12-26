@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { clusters } from '../brand'
-import { closeDialog, copy, get } from '../state'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { brand, clusters } from '../brand'
+import { closeDialog, copy, exists, get } from '../state'
 import { Icon } from './icons'
 
 /** The pieces of a file as a field of cells. Used wherever a file is read or written. */
@@ -51,3 +51,24 @@ export const Out = ({ href, children, label }: { href: string; children?: ReactN
   <a className="out" href={href} target="_blank" rel="noopener noreferrer" aria-label={label}>{children}<Icon n="out" s={13} /></a>
 export const Copy = ({ text, what }: { text: string; what: string }) =>
   <button className="iconbtn tiny" title={`Copy ${what.toLowerCase()}`} aria-label={`Copy ${what.toLowerCase()}`} onClick={() => copy(text, what)}><Icon n="copy" s={13} /></button>
+
+/** The project token's address in full. Says so while Solana has no account there, and checks again until it does. */
+export function Contract() {
+  const { mint, symbol, url } = brand.token as { mint: string; symbol: string; url: string }
+  const [found, setFound] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!mint || found) return
+    const look = () => { if (!document.hidden) exists(mint).then(setFound, () => {}) }
+    look()
+    const t = setInterval(look, 30_000)
+    return () => clearInterval(t)
+  }, [mint, found])
+  if (!mint) return null
+  return <div className="contract">
+    <span>{symbol && `$${symbol} `}Contract address</span>
+    <code className="mono">{mint}</code>
+    <button className="btn small" onClick={() => copy(mint, 'Contract address')}><Icon n="copy" s={15} />Copy</button>
+    {found && <Out href={url || explorer('address', mint)}>View on Solana</Out>}
+    {found === false && <span role="status">Not on Solana yet</span>}
+  </div>
+}

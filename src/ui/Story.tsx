@@ -1,3 +1,4 @@
+import { Contract } from './bits'
 import { useEffect, useRef, useState } from 'react'
 import { brand, clusters } from '../brand'
 import { get, set, useApp } from '../state'
@@ -63,6 +64,7 @@ export function Story() {
           <div>
             <p>{brand.name} cuts it into pieces and sends each one off in a transaction. Anyone can put it back together from the chain, with or without this site.</p>
             <div className="row"><button className="btn main large" onClick={() => set({ dialog: 'publish' })}>Publish a file</button><a className="btn large" href="#/library">Open the library</a></div>
+            <Contract />
           </div>
         </div>
         <div className="say s1"><h2>Cut</h2><p>Your browser slices the file into pieces of {PIECE} bytes, as much as one Solana transaction can carry in a memo.{sample && ` This picture is ${size(sample.body)}, so it takes ${sample.pieces}.`}</p></div>

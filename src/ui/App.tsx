@@ -3,7 +3,7 @@ import { brand, clusters } from '../brand'
 import { get, go, set, useApp } from '../state'
 import { short } from '../lib/kinds'
 import { Icon, Logo } from './icons'
-import { Copy, explorer, Out } from './bits'
+import { Contract, Copy, explorer, Out } from './bits'
 import { Home } from './Home'
 import { Library } from './Library'
 import { FilePage } from './FilePage'
@@ -45,10 +45,10 @@ function Foot() {
           {links.map(([k, v]) => <Out key={k} href={v}>{linkNames[k]}</Out>)}{brand.links.reportEmail && <a href={`mailto:${brand.links.reportEmail}`}>Report a file</a>}</div>
         <div>
           <p>Directory address {directory && <><br /><Out href={explorer('address', directory)}><span className="mono">{short(directory, 7)}</span></Out><Copy text={directory} what="Directory address" /></>}</p>
-          {brand.token.mint && <p>${brand.token.symbol}<br /><Out href={brand.token.url || explorer('address', brand.token.mint)}><span className="mono">{short(brand.token.mint, 7)}</span></Out><Copy text={brand.token.mint} what="Token address" /></p>}
           <p>This software is young and has not been audited. What you publish is public and permanent.</p>
         </div>
       </div>
+      {brand.token.mint && <div className="wrap ca"><Contract /></div>}
     </footer>
   )
 }

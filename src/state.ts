@@ -65,6 +65,9 @@ const pulse = (c: ClusterId) => {
   if (!r) rpcs.set(clusters[c].rpc, r = new Rpc(clusters[c].rpc, true))
   return r
 }
+/** Whether an address has an account on chain yet. */
+export const exists = async (address: string) =>
+  (await pulse(snap.cluster).call<{ value: unknown }>('getAccountInfo', [address, { encoding: 'base64', commitment: 'confirmed' }], 2)).value !== null
 /** Files can be written and read back only where old transactions are kept. */
 export const keeps = (s: Pick<State, 'customRpc' | 'relay'>, c: ClusterId) => !!s.customRpc[c] || clusters[c].keeps || (c === 'mainnet' && s.relay)
 let live: { stop: () => void } | null = null
