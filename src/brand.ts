@@ -6,8 +6,8 @@
 export const brand = {
   name: 'Holdfast',
   tagline: 'Files that ride on Solana',
-  /** Shown in Help and in link previews. Leave a value empty to hide it. */
-  links: { x: '', telegram: '', github: '', reportEmail: '' },
+  /** Shown at the top and foot of the site. Leave a value empty to hide it. */
+  links: { x: 'https://x.com/tryholdfastsol', telegram: '', github: '', reportEmail: '' },
   /** Optional project token. The panel stays hidden until an address is set. */
   token: { symbol: '', mint: '', url: '' },
   /**

@@ -22,6 +22,7 @@ function Top() {
         <a href="#/library" aria-current={page === 'library' || page === 'file' ? 'page' : undefined}>Library</a>
         <a href="#/docs" aria-current={page === 'docs' ? 'page' : undefined}>Docs</a>
         <button onClick={() => set({ dialog: 'publish' })}>Publish</button>
+        {brand.links.x && <a className="xlink" href={brand.links.x} target="_blank" rel="noopener noreferrer" aria-label={`${brand.name} on X`}><Icon n="x" s={18} /></a>}
       </nav>
       <button className={`net ${net.online}`} onClick={() => set({ dialog: 'settings' })} title="Network settings">
         <i /><b>{clusters[cluster].label}</b><span className="mono">{net.slot ? net.slot.toLocaleString('en') : net.online === 'offline' ? 'offline' : ''}</span></button>
@@ -32,15 +33,16 @@ function Top() {
     </header>
   )
 }
+const linkNames: Record<string, string> = { x: `X @${brand.links.x.split('/').pop()}`, telegram: 'Telegram', github: 'GitHub' }
 function Foot() {
   const { directory, page } = useApp(s => s)
   const links = Object.entries(brand.links).filter(([k, v]) => v && k !== 'reportEmail')
   return (
-    <footer className={`foot ${page}`}>
+    <footer className={`foot at-${page}`}>
       <div className="wrap">
         <div><Logo s={40} /><p className="fname">{brand.name}</p><p>{brand.tagline}. No server holds them and no account owns them.</p></div>
         <div><a href="#/library">Library</a><a href="#/docs">Docs</a><a href="./reader.html" target="_blank" rel="noopener">Standalone reader</a>
-          {links.map(([k, v]) => <Out key={k} href={v}>{k}</Out>)}{brand.links.reportEmail && <a href={`mailto:${brand.links.reportEmail}`}>Report a file</a>}</div>
+          {links.map(([k, v]) => <Out key={k} href={v}>{linkNames[k]}</Out>)}{brand.links.reportEmail && <a href={`mailto:${brand.links.reportEmail}`}>Report a file</a>}</div>
         <div>
           <p>Directory address {directory && <><br /><Out href={explorer('address', directory)}><span className="mono">{short(directory, 7)}</span></Out><Copy text={directory} what="Directory address" /></>}</p>
           {brand.token.mint && <p>${brand.token.symbol}<br /><Out href={brand.token.url || explorer('address', brand.token.mint)}><span className="mono">{short(brand.token.mint, 7)}</span></Out><Copy text={brand.token.mint} what="Token address" /></p>}

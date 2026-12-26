@@ -10,7 +10,7 @@ A website that writes files into Solana transactions and rebuilds them in the br
 ## Make it yours
 - `src/brand.ts`: name, tagline, links, token, directory seed, hidden files
 - `src/theme.css`: colours and fonts
-- `src/ui/icons.tsx`: the `Logo` component. The tab icon, page title and link preview are in `index.html`
+- `src/ui/icons.tsx`: the `Logo` component. The tab icon, page title and link preview are in `index.html`, along with the site's address (https://www.getholdfast.site)
 - `src/scene/train.ts`: the 3D scene on the home page. `poster.webp` and `poster-tall.webp` stand in for it where WebGL is missing
 - `src/samples/`: the bundled samples. All artwork, sound and text in them was made for this project
 

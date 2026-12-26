@@ -151,7 +151,7 @@ button:disabled { cursor: default }
 
 /* foot */
 .foot { background: var(--deep); padding-block: 64px 72px; margin-top: 100px; font-size: 17px }
-.foot.home { margin-top: 0 }
+.foot.at-home { margin-top: 0 }
 .foot .wrap { display: grid; grid-template-columns: 1.300fr .7fr 1.200fr; gap: 40px }
 .foot .fname { font: 800 44px/1 var(--head); margin: 14px 0 8px; color: var(--text) }
 .foot p { color: var(--mute); max-width: 26em; margin-bottom: 14px }
@@ -340,3 +340,5 @@ aside > .dim { padding-bottom: 18px }
   .s0 h1 { font-size: min(19.500vw, 15vh) }
   .library h2 small { display: block; margin: 8px 0 0 }
 }
+.top nav .xlink { display: grid; place-items: center }
+@media (max-width: 720px) { .top nav .xlink { justify-content: start } .xlink .icon { width: 32px; height: 32px } }
