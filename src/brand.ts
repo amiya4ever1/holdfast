@@ -9,7 +9,7 @@ export const brand = {
   /** Shown at the top and foot of the site. Leave a value empty to hide it. */
   links: { x: 'https://x.com/tryholdfastsol', telegram: '', github: '', reportEmail: '' },
   /** Optional project token, shown on the home page and at the foot. Hidden while the address is empty. */
-  token: { symbol: '', mint: '9heuurTL2692NwwNSxdCxoFfZVXX3EKm7vE9DzYBpump', url: '' },
+  token: { symbol: '', mint: '4ngRWBdbtuDWTN9D8PeUN3zwYbez1YRXNwDXU9w5pump', url: '' },
   /**
    * The public directory is every transaction that mentions one address. The
    * address is the SHA-256 of this text, so nobody holds a key for it.
